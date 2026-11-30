@@ -196,7 +196,7 @@ async function pageSchedule(el) {
           <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${d.closed ? 'disabled' : ''}><option value="">—</option>${v.avail ? workerOptionsByAvail(v.avail, d.date, st, en, c && c.user_id) : S.workers.map(u => `<option value="${u.id}" ${c && c.user_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${c && c.user_id && !S.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
           ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
           ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${d.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${d.closed ? 'disabled' : ''}></div>` : ''}
-          ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
+          ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
           ${sl === 'dl' && d.delivery ? `<span class="small">📦 ${pal(d.delivery.pallets)} ${t('pallets_short')} (${esc(d.delivery.name)})</span>${d.delivery.photos && d.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(d.delivery.photos)}</div>` : (d.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
           ${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], !d.closed) : ''}
@@ -230,7 +230,8 @@ async function pageSchedule(el) {
   const dupCheck = () => markDayDuplicates($$('.cell[data-slot]', el).map(c => ({ el: c, date: c.dataset.date, slot: c.dataset.slot, loc: curLoc().name, user_id: Number($('.who', c).value) || null })), v.elsewhere || {});
   $$('.cell[data-slot]', el).forEach(c => c.addEventListener('change', dupCheck));
   dupCheck();
-  const collect = () => $$('.cell', el).map(c => ({ date: c.dataset.date, slot: c.dataset.slot, user_id: $('.who', c).value || null, start: $('.st', c) ? $('.st', c).value : null, end: $('.en', c) ? $('.en', c).value : null }));
+  $$('[data-restore]', el).forEach(b => b.onclick = () => { const c = b.closest('.cell'); c.dataset.restore = '1'; b.closest('.rst-l').innerHTML = `↩ ${t('restore_pending')}`; });
+  const collect = () => $$('.cell', el).map(c => ({ restore: c.dataset.restore === '1', date: c.dataset.date, slot: c.dataset.slot, user_id: $('.who', c).value || null, start: $('.st', c) ? $('.st', c).value : null, end: $('.en', c) ? $('.en', c).value : null }));
   const save = async publish => {
     if ($$('.dup-bad', el).length && !confirm(t('dup_confirm'))) return;
     const warns = v.avail ? availWarnings(v.avail, collect()) : [];
@@ -264,10 +265,10 @@ function bindWeekNav(el) {
   $('#wnext', el).onclick = () => { schWeek = addDays(schWeek, 7); pageSchedule(el); };
   $('#wnow', el).onclick = () => { schWeek = weekStart(today()); pageSchedule(el); };
 }
-function fixShiftModal(v, id, done) {
+function fixShiftModal(v, id, done, workers = S.workers) {
   let c; v.days.forEach(d => Object.values(d.cells).forEach(x => { if (x.id === id) c = x; }));
   const b = modal(`<h2>${t('fact_correction')}</h2><p class="mute small">${t('fact_help')}</p><p><b>${shiftText({ ...c, name: c.name })}</b></p>
-    <label class="f"><span>${t('worker')}</span><select id="fu">${S.workers.map(u => `<option value="${u.id}" ${u.id === c.user_id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>${t('worker')}</span><select id="fu">${workers.map(u => `<option value="${u.id}" ${u.id === c.user_id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
     <div class="row"><label class="f grow"><span>${t('start')}</span><input type="time" id="fs" value="${hm(c.start)}"></label><label class="f grow"><span>${t('end')}</span><input type="time" id="fe" value="${hm(c.end)}"></label></div>
     <label class="f"><input type="checkbox" id="fn" checked> ${t('move_neighbour')}</label>
     <label class="f"><input type="checkbox" id="fc" ${c.cancelled ? 'checked' : ''}> ${t('noshow_cancel')}</label>
@@ -278,16 +279,16 @@ function fixShiftModal(v, id, done) {
     catch (e) { $('#ferr', b).innerHTML = errBox(e); }
   };
 }
-function palletModal(date, v, done) {
+function palletModal(date, v, done, workers = S.workers, locId = S.loc) {
   const d = v.days.find(x => x.date === date);
   const cur = d.delivery || {}; const who = (d.cells.dl && d.cells.dl.user_id) || cur.user_id;
   const b = modal(`<h2>📦 ${t('delivery')} ${ddmm(date)}</h2>
-    <label class="f"><span>${t('worker')}</span><select id="pu">${S.workers.map(u => `<option value="${u.id}" ${u.id === who ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>${t('worker')}</span><select id="pu">${workers.map(u => `<option value="${u.id}" ${u.id === who ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
     <label class="f"><span>${t('pallets_count')}</span><input type="number" step="0.5" min="0" id="pp" value="${cur.pallets ?? 1}"></label><p class="small mute">${t('pallet_formula')}</p>
     ${cur.photos && cur.photos.length ? `<div class="small mute">${t('pal_photos')}:</div><div class="tk-phs">${dPhotoThumbs(cur.photos)}</div>` : ''}<div id="ppick" style="margin:6px 0"></div><div id="perr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="pok">${t('save')}</button></div>`);
   const ppick = photoPicker($('#ppick', b), { camera: true }); bindPhotoView(b);
-  $('#pok', b).onclick = async () => { try { const photos = await ppick.get(); await api('POST', '/api/deliveries', { location_id: S.loc, date, user_id: $('#pu', b).value, pallets: Number($('#pp', b).value), photos }); closeModal(); toast(t('saved')); done(); } catch (e) { $('#perr', b).innerHTML = errBox(e); } };
+  $('#pok', b).onclick = async () => { try { const photos = await ppick.get(); await api('POST', '/api/deliveries', { location_id: locId, date, user_id: $('#pu', b).value, pallets: Number($('#pp', b).value), photos }); closeModal(); toast(t('saved')); done(); } catch (e) { $('#perr', b).innerHTML = errBox(e); } };
 }
 function adjModal(done, preset = {}) {
   const b = modal(`<h2>${t('add_extra_admin')}</h2>
@@ -1257,7 +1258,7 @@ async function pageScheduleMobile(el, mode) {
     });
     return h + '</tbody></table></div>';
   };
-  const cellsFor = d => { const out = []; d.v.days.forEach(day => d.slots.forEach(sl => { const c = st[`${d.loc.id}|${day.date}|${sl}`]; out.push({ date: day.date, slot: sl, user_id: c.user_id || null, start: c.user_id && c.start != null ? hm(c.start) : null, end: c.user_id && c.end != null ? hm(c.end) : null }); })); return out; };
+  const cellsFor = d => { const out = []; d.v.days.forEach(day => d.slots.forEach(sl => { const c = st[`${d.loc.id}|${day.date}|${sl}`]; out.push({ date: day.date, slot: sl, user_id: c.user_id || null, start: c.user_id && c.start != null ? hm(c.start) : null, end: c.user_id && c.end != null ? hm(c.end) : null, restore: !!c.restore }); })); return out; };
   const render = msg => {
     const end = addDays(week, 6);
     const anyDraft = data.some(d => d.v.status !== 'published' && d.v.status !== 'hidden');
@@ -1292,23 +1293,24 @@ async function pageScheduleMobile(el, mode) {
       ${sl !== 'dl' ? `<div class="row pk-times"><label>${t('start')} <input type="time" id="pks" value="${hm(defS)}"></label><label>${t('end')} <input type="time" id="pke" value="${hm(defE)}"></label>${c.user_id ? `<button class="pri sm" id="pkok">✓ ${t('mob_time_ok')}</button>` : ''}</div>` : ''}
       <div class="pk-list"><button type="button" class="pk ${!c.user_id ? 'on' : ''}" data-u=""><span>— ${t('nobody')}</span></button>
       ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}</div>
-      <div class="row" style="margin-top:10px">${single && d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">✎ ${t('fact')}</button>` : ''}
-      ${single && c.id && st[k].user_id && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">✂ ${t('split')}</button>` : ''}
-      ${single && day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">✕ ${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
-      ${single && d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}</div>`);
+      ${c.cancelled ? `<div class="warnbox small" style="margin-top:8px">✕ ${t('mob_cancelled_hint')}</div>` : ''}
+      <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">✎ ${t('fact')}</button>` : ''}
+      ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">✂ ${t('split')}</button>` : ''}
+      ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">✕ ${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
+      ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}</div>`);
     const apply = uid => {
       const s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
-      st[k] = { ...st[k], user_id: uid ? Number(uid) : null, start: uid ? s : null, end: uid ? en : null };
+      st[k] = { ...st[k], user_id: uid ? Number(uid) : null, start: uid ? s : null, end: uid ? en : null, cancelled: 0, restore: !!(uid && st[k].cancelled) };
       if (uid && sl === 's1' && st[k2] && st[k2].user_id) st[k2].start = en; // пересменка: кінець 1-ї = початок 2-ї
       if (uid && sl === 's2' && st[k1] && st[k1].user_id) st[k1].end = s;
       mobDirty = true; closeModal(); render();
     };
     $$('.pk', body).forEach(b => b.onclick = () => apply(b.dataset.u));
     if ($('#pkok', body)) $('#pkok', body).onclick = () => apply(String(c.user_id));
-    if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode));
-    if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode));
+    if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
+    if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
     if ($('#pkunsplit', body)) $('#pkunsplit', body).onclick = () => unsplit(day.cells[sl + 'x'].id, () => { closeModal(); pageScheduleMobile(el, mode); });
-    if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode));
+    if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode), d.workers, d.loc.id);
   };
   const copyPrev = async () => {
     for (const d of data) {
@@ -1440,13 +1442,13 @@ async function pageExtraTime(el) {
 function splitLine(x, canUndo, meId) {
   return `<div class="split-line ${meId && x.user_id === meId ? 'me-x' : ''}">↳ ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('split_short')})</span>${canUndo ? ` <button class="sm" data-unsplit="${x.id}" title="${t('unsplit')}">✕</button>` : ''}</div>`;
 }
-function splitModal(v, id, done) {
+function splitModal(v, id, done, workers = S.workers) {
   let c; v.days.forEach(d => Object.values(d.cells).forEach(x => { if (x.id === id) c = x; }));
   const mid = Math.min(c.end - 30, Math.max(c.start + 30, Math.round((c.start + c.end) / 2 / 30) * 30));
   const b = modal(`<h2>✂ ${t('split')}</h2><p class="small mute">${t('split_help')}</p>
     <p><b>${shiftText({ ...c })}</b></p>
     <label class="f"><span>${t('split_time', { name: esc(c.name) })}</span><input type="time" id="spt" value="${hm(c.slot === 's2' ? Math.max(c.start + 30, Math.min(1080, c.end - 30)) : mid)}"></label>
-    <label class="f"><span>${t('split_who')}</span><select id="spu">${S.workers.filter(u => u.id !== c.user_id).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>${t('split_who')}</span><select id="spu">${workers.filter(u => u.id !== c.user_id).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
     <label class="f"><span>${t('comment_opt')}</span><input id="spc" maxlength="300" placeholder="${t('split_ph')}" style="width:100%"></label>
     <div id="sperr"></div><div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="spok">${t('split')}</button></div>`);
   $('#spok', b).onclick = async () => {

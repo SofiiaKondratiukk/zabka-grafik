@@ -239,7 +239,7 @@ app.put('/api/schedule/:loc', wrap(req => {
     const def = L.defaults(c.date, c.slot);
     let start = c.slot === 'dl' ? null : (L.parseHM(c.start) ?? def.start);
     let end = c.slot === 'dl' ? null : (L.parseHM(c.end) ?? def.end);
-    incoming[c.date + ':' + c.slot] = { location_id: locId, date: c.date, slot: c.slot, user_id: uid, start, end, cancelled: 0 };
+    incoming[c.date + ':' + c.slot] = { location_id: locId, date: c.date, slot: c.slot, user_id: uid, start, end, cancelled: 0, restore: !!c.restore };
   }
   const existing = {};
   for (const s of all('SELECT * FROM shifts WHERE location_id=? AND date BETWEEN ? AND ?', locId, week, weekDates[6])) existing[s.date + ':' + s.slot] = s;
@@ -248,7 +248,7 @@ app.put('/api/schedule/:loc', wrap(req => {
   for (const d of weekDates) for (const sl of slots) {
     const k = d + ':' + sl; const inc = incoming[k] || { location_id: locId, date: d, slot: sl, user_id: null, start: null, end: null, cancelled: 0 };
     const ex = existing[k];
-    const same = ex ? (ex.user_id === inc.user_id && (sl === 'dl' || !inc.user_id || (ex.start === inc.start && ex.end === inc.end))) : !inc.user_id;
+    const same = ex ? (ex.user_id === inc.user_id && (sl === 'dl' || !inc.user_id || (ex.start === inc.start && ex.end === inc.end)) && !(inc.restore && ex.cancelled)) : !inc.user_id;
     if (!same) { if (L.isClosed(locId, d)) bad(t('err_month_closed', { month: L.monthOf(d) })); changed.push({ k, ex, inc }); }
     proposed.push(ex ? { ...inc, id: ex.id, cancelled: same ? ex.cancelled : 0 } : inc);
   }
