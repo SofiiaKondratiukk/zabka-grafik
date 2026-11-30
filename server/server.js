@@ -200,7 +200,7 @@ function weekView(locId, week, user) {
     const cells = {};
     for (const s of rows.filter(r => r.date === d)) cells[s.slot] = { ...s, name: L.userName(s.user_id), plan_name: L.userName(s.plan_user_id) };
     const del = dels.find(x => x.date === d);
-    days.push({ date: d, dow: L.dow(d), cells, delivery: del ? { ...del, name: L.userName(del.user_id) } : null, delivery_day: !!(cells.dl && cells.dl.user_id), closed: L.isClosed(locId, d) });
+    days.push({ date: d, dow: L.dow(d), cells, delivery: del ? { ...del, name: L.userName(del.user_id), photos: require('./dphotos').visible(locId, d, user) } : null, delivery_day: !!(cells.dl && cells.dl.user_id), closed: L.isClosed(locId, d) });
   }
   if (!admin && w.status !== 'published') return { week, status: 'hidden', location: loc, days: days.map(d => ({ ...d, cells: {}, delivery: null })) };
   const warn = admin ? L.warnings([locId], week, end, tFor(user.id)) : [];
@@ -363,11 +363,14 @@ app.post('/api/deliveries', wrap(req => {
     if (!dl || dl.user_id !== req.user.id) bad(req.t('err_not_delivery_person'));
     if (b.date > now.date) bad(req.t('err_future'));
     if (ex && ex.pallets != null) bad(req.t('err_already_confirmed'));
+    if (!require('./dphotos').count(b.photos)) bad(req.t('err_pallet_photo_required')); // фото палет обов'язкове
   }
   if (!uid) bad(req.t('err_required'));
+  const phIds = require('./dphotos').save(locId, b.date, req.user.id, b.photos, req.t);
   run(`INSERT INTO deliveries(location_id,date,user_id,pallets,confirmed_by,confirmed_at) VALUES(?,?,?,?,?,datetime('now'))
     ON CONFLICT(location_id,date) DO UPDATE SET user_id=excluded.user_id, pallets=excluded.pallets, confirmed_by=excluded.confirmed_by, confirmed_at=excluded.confirmed_at`, locId, b.date, uid, p, req.user.id);
-  L.audit(req.user, locId, 'delivery_confirm', { date: b.date, user: L.userName(uid), pallets: p, before: ex ? ex.pallets : null });
+  L.audit(req.user, locId, 'delivery_confirm', { date: b.date, user: L.userName(uid), pallets: p, before: ex ? ex.pallets : null, photos: phIds.length });
+  if (phIds.length) require('./dphotos').sendToAdmins(locId, phIds, `📦 ${locName(locId)}, ${b.date}: ${req.user.name} — ${String(p).replace('.', ',')} пал.`, req.user.id);
   return { ok: true };
 }));
 
@@ -667,7 +670,8 @@ require('./vacations').register(app, { wrap, needMember, bad, forbid }); // ур
 require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // назва вкладки «Пшецена» і зміна для завдань
 require('./przecena').register(app, { wrap, needMember, bad, forbid });
 require('./extra').register(app, { wrap, needAdmin, bad, forbid });
-require('./split').register(app, { wrap, needAdmin, bad }); // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
+require('./split').register(app, { wrap, needAdmin, bad });
+require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));

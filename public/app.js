@@ -139,20 +139,27 @@ async function pageHome(el) {
     <a class="stat" href="#/notes" style="text-decoration:none;color:inherit"><span class="mute">${t('open_notes')}</span><b>${h.openNotes}</b></a></div>`;
   html += '<div id="mytasks"></div>'; // завдання від адміністратора
   if (h.notes.length) html += `<div class="card"><h2 style="margin-top:0">📝 ${t('notes_for_you')}</h2>${h.notes.slice(0, 5).map(n => `<div class="note" style="margin:6px 0"><b>${esc(n.author)}</b> <span class="mute small">${lts(n.created_at)}</span><br>${esc(n.text)}</div>`).join('')}</div>`;
-  if (h.toConfirm.length) html += `<div class="card" style="border-color:var(--acc)"><h2 style="margin-top:0">📦 ${t('confirm_delivery')}</h2>${h.toConfirm.map(d => `<div class="row" style="margin:6px 0"><b>${ddmm(d)} ${t('dow_' + dow(d))}</b>
-    <input type="number" step="0.5" min="0" value="1" class="pal" data-d="${d}" style="width:90px"> <span class="mute">${t('pallets_short')}</span><button class="pri sm" data-confirm="${d}">${t('confirm')}</button></div>`).join('')}
-    <p class="mute small">${t('pallet_formula')}</p></div>`;
+  if (h.toConfirm.length) html += `<div class="card" style="border-color:var(--acc)"><h2 style="margin-top:0">📦 ${t('confirm_delivery')}</h2>
+    <div class="okbox" style="margin-top:0">📸 <b>${t('pal_photo_first')}</b></div>${h.toConfirm.map(d => `<div class="palrow" data-d="${d}" style="margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--line)"><div class="row"><b>${ddmm(d)} ${t('dow_' + dow(d))}</b>
+    <input type="number" step="0.5" min="0" value="1" class="pal" data-d="${d}" style="width:90px"> <span class="mute">${t('pallets_short')}</span></div>
+    <div class="pal-pick" style="margin-top:6px"></div><div class="row" style="margin-top:6px"><button class="pri sm" data-confirm="${d}">${t('confirm')}</button></div><div class="palerr"></div></div>`).join('')}
+    <p class="mute small">${t('pal_photo_private')} ${t('pallet_formula')}</p></div>`;
   html += `<div class="card"><h2 style="margin-top:0">${t('my_next_shifts')}</h2>${next.length ? '<div class="list">' + next.slice(0, 6).map(s => `<div class="item"><div class="grow"><b>${ddmm(s.date)} ${t('dow_' + dow(s.date))}</b> · ${slotName(s.slot)} · ${hm(s.start)}–${hm(s.end)} <span class="mute">${esc(s.location)}</span></div></div>`).join('') + '</div>' : `<p class="mute">${t('no_shifts')}</p>`}
-    ${h.myShifts.filter(s => s.slot === 'dl' && s.date >= h.now.date).map(s => `<div class="small">📦 ${t('delivery_on', { d: ddmm(s.date) + ' ' + t('dow_' + dow(s.date)) })} (${esc(s.location)})</div>`).join('')}</div>`;
+    ${h.myShifts.filter(s => s.slot === 'dl' && s.date >= h.now.date).map(s => `<div class="small">📦 ${t('delivery_on', { d: ddmm(s.date) + ' ' + t('dow_' + dow(s.date)) })} (${esc(s.location)}) — 📸 ${t('pal_photo_short')}</div>`).join('')}</div>`;
   html += `<div class="card"><h2 style="margin-top:0">${t('today_at_location')}</h2>${h.today.length ? h.today.map(s => `<div>${slotName(s.slot)}: <b>${esc(s.name)}</b> ${s.start != null ? hm(s.start) + '–' + hm(s.end) : ''}</div>`).join('') : `<p class="mute">—</p>`}</div>`;
   html += `<div class="card"><div class="row"><button class="pri" data-go="extra">${t('rq_btn_extra')}</button><button data-go="swap">${t('rq_btn_swap')}</button><button data-go="handover">${t('rq_btn_handover')}</button><button data-go="note">${t('leave_note')}</button></div>
     ${h.myPending ? `<p class="small mute">${t('my_pending', { n: h.myPending })}</p>` : ''}<p class="small mute">${t('auto_credit_info')}</p></div>`;
   el.innerHTML = html;
   myTasksBlock($('#mytasks', el));
+  const palPickers = {};
+  $$('.palrow', el).forEach(r => { palPickers[r.dataset.d] = photoPicker($('.pal-pick', r), { camera: true }); });
   $$('[data-confirm]', el).forEach(b => b.onclick = async () => {
-    const d = b.dataset.confirm; const p = Number($(`.pal[data-d="${d}"]`, el).value);
+    const d = b.dataset.confirm; const p = Number($(`.pal[data-d="${d}"]`, el).value); const row = b.closest('.palrow');
+    if (!palPickers[d].count()) { $('.palerr', row).innerHTML = `<div class="warnbox">📸 ${t('err_pallet_photo_required')}</div>`; return; }
     if (!confirm(t('confirm_pallets_q', { p: pal(p), d: ddmm(d) }))) return;
-    try { await api('POST', '/api/deliveries', { location_id: S.loc, date: d, pallets: p }); toast(t('saved')); route(); } catch (e) { toast(e.message); }
+    b.disabled = true;
+    try { const photos = await palPickers[d].get(); await api('POST', '/api/deliveries', { location_id: S.loc, date: d, pallets: p, photos }); toast(t('saved')); route(); }
+    catch (e) { b.disabled = false; $('.palerr', row).innerHTML = errBox(e); }
   });
   $$('[data-go]', el).forEach(b => b.onclick = () => { if (b.dataset.go === 'note') location.hash = '#/notes'; else { sessionStorage.setItem('rqType', b.dataset.go); location.hash = '#/requests'; } });
 }
@@ -191,7 +198,7 @@ async function pageSchedule(el) {
           ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${d.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${d.closed ? 'disabled' : ''}></div>` : ''}
           ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
-          ${sl === 'dl' && d.delivery ? `<span class="small">📦 ${pal(d.delivery.pallets)} ${t('pallets_short')} (${esc(d.delivery.name)})</span>` : ''}
+          ${sl === 'dl' && d.delivery ? `<span class="small">📦 ${pal(d.delivery.pallets)} ${t('pallets_short')} (${esc(d.delivery.name)})</span>${d.delivery.photos && d.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(d.delivery.photos)}</div>` : (d.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
           ${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], !d.closed) : ''}
           ${c && c.id && c.user_id && !d.closed && sl !== 'dl' ? `<div class="acts">${v.status === 'published' ? `<button class="sm" data-fix="${c.id}">✎ ${t('fact')}</button>` : ''}${!d.cells[sl + 'x'] && !c.cancelled ? `<button class="sm" data-split="${c.id}">✂ ${t('split')}</button>` : ''}</div>` : ''}
           ${v.status === 'published' && sl === 'dl' && !d.closed && (c || d.delivery) && d.date <= today() ? `<div class="acts"><button class="sm" data-pal="${d.date}">📦 ${t('pallets_short')}</button></div>` : ''}
@@ -200,7 +207,7 @@ async function pageSchedule(el) {
       } else {
         const mine = c && c.user_id === S.me.user.id;
         html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}">${c && c.user_id ? `<span class="nm ${c.cancelled ? 'cancel' : ''}"><span class="${mine ? 'me' : ''}">${esc(c.name)}</span></span>${timeLabel(c) ? `<span class="tm">${esc(timeLabel(c))}</span>` : ''}` : '<span class="mute">—</span>'}${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], false, S.me.user.id) : ''}
-          ${sl === 'dl' && d.delivery && d.delivery.pallets != null && mine ? `<span class="small">📦 ${pal(d.delivery.pallets)}</span>` : ''}</div></td>`;
+          ${sl === 'dl' && d.delivery && d.delivery.pallets != null && mine ? `<span class="small">📦 ${pal(d.delivery.pallets)}</span>${d.delivery.photos && d.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(d.delivery.photos)}</div>` : ''}` : ''}</div></td>`;
       }
     }
     html += '</tr>';
@@ -210,7 +217,7 @@ async function pageSchedule(el) {
      <button id="save" class="${v.status === 'published' ? 'pri' : ''}">${v.status === 'published' ? t('save_published') : t('save_draft')}</button>${v.status !== 'published' ? `<button id="publish" class="pri">${t('publish')}</button>` : ''}
      <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p>`;
   el.innerHTML = html;
-  bindWeekNav(el);
+  bindWeekNav(el); bindPhotoView(el);
   if (!editable) return;
   // custom time toggles + auto handover
   $$('.cell', el).forEach(c => {
@@ -276,9 +283,11 @@ function palletModal(date, v, done) {
   const cur = d.delivery || {}; const who = (d.cells.dl && d.cells.dl.user_id) || cur.user_id;
   const b = modal(`<h2>📦 ${t('delivery')} ${ddmm(date)}</h2>
     <label class="f"><span>${t('worker')}</span><select id="pu">${S.workers.map(u => `<option value="${u.id}" ${u.id === who ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>
-    <label class="f"><span>${t('pallets_count')}</span><input type="number" step="0.5" min="0" id="pp" value="${cur.pallets ?? 1}"></label><p class="small mute">${t('pallet_formula')}</p><div id="perr"></div>
+    <label class="f"><span>${t('pallets_count')}</span><input type="number" step="0.5" min="0" id="pp" value="${cur.pallets ?? 1}"></label><p class="small mute">${t('pallet_formula')}</p>
+    ${cur.photos && cur.photos.length ? `<div class="small mute">${t('pal_photos')}:</div><div class="tk-phs">${dPhotoThumbs(cur.photos)}</div>` : ''}<div id="ppick" style="margin:6px 0"></div><div id="perr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="pok">${t('save')}</button></div>`);
-  $('#pok', b).onclick = async () => { try { await api('POST', '/api/deliveries', { location_id: S.loc, date, user_id: $('#pu', b).value, pallets: Number($('#pp', b).value) }); closeModal(); toast(t('saved')); done(); } catch (e) { $('#perr', b).innerHTML = errBox(e); } };
+  const ppick = photoPicker($('#ppick', b), { camera: true }); bindPhotoView(b);
+  $('#pok', b).onclick = async () => { try { const photos = await ppick.get(); await api('POST', '/api/deliveries', { location_id: S.loc, date, user_id: $('#pu', b).value, pallets: Number($('#pp', b).value), photos }); closeModal(); toast(t('saved')); done(); } catch (e) { $('#perr', b).innerHTML = errBox(e); } };
 }
 function adjModal(done, preset = {}) {
   const b = modal(`<h2>${t('add_extra_admin')}</h2>
@@ -835,6 +844,7 @@ function compressPhoto(file, max = 1280, q = 0.78) {
   });
 }
 const photoThumbs = (photos, kind, delOk) => (photos || []).filter(p => !kind || p.kind === kind).map(p => `<span class="tk-ph-wrap"><img class="tk-ph" src="/api/tasks/photo/${p.id}" data-ph="${p.id}" alt="">${delOk ? `<button type="button" class="tk-ph-del" data-phdel="${p.id}">✕</button>` : ''}</span>`).join('');
+const dPhotoThumbs = photos => (photos || []).map(p => `<span class="tk-ph-wrap"><img class="tk-ph" src="/api/deliveries/photo/${p.id}" data-ph="${p.id}" alt=""></span>`).join('');
 /** Вибір фото з попереднім переглядом; повертає функцію, що віддає стиснуті фото. */
 function photoPicker(box, { camera } = {}) {
   const files = [];
@@ -846,7 +856,7 @@ function photoPicker(box, { camera } = {}) {
 }
 /** Клік по мініатюрі — фото на весь екран. */
 function bindPhotoView(root) {
-  $$('img[data-ph]', root).forEach(img => img.onclick = e => { e.stopPropagation(); modal(`<img src="/api/tasks/photo/${img.dataset.ph}" style="width:100%;border-radius:10px" alt=""><p style="text-align:center"><a href="/api/tasks/photo/${img.dataset.ph}" target="_blank" rel="noopener" class="small">${t('report_open_new')} ↗</a></p>`, true); });
+  $$('img[data-ph]', root).forEach(img => img.onclick = e => { e.stopPropagation(); const src = img.getAttribute('src'); modal(`<img src="${src}" style="width:100%;border-radius:10px" alt=""><p style="text-align:center"><a href="${src}" target="_blank" rel="noopener" class="small">${t('report_open_new')} ↗</a></p>`, true); });
 }
 
 // ---------------- ЗАВДАННЯ ВІД АДМІНІСТРАТОРА ----------------
@@ -1240,7 +1250,7 @@ async function pageScheduleMobile(el, mode) {
         const tl = c.user_id && sl !== 'dl' ? timeLabel({ date: day.date, slot: sl, start: c.start, end: c.end }) : '';
         const empty = admin && d.v.status === 'published' && sl !== 'dl' && day.date >= today() && !c.user_id;
         const mine = c.user_id === S.me.user.id;
-        const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>📦 ${pal(day.delivery.pallets)}</small>` : '';
+        const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>📦 ${pal(day.delivery.pallets)}${day.delivery.photos && day.delivery.photos.length ? ' 📷' + day.delivery.photos.length : (admin ? ' <span class="red">📸✕</span>' : '')}</small>` : '';
         h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
       });
       h += '</tr>';
