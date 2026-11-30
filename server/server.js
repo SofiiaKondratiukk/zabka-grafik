@@ -215,7 +215,8 @@ function weekView(locId, week, user) {
       (elsewhere[s.date] = elsewhere[s.date] || []).push({ user_id: s.user_id, loc: s.loc_name, slot: s.slot, start: s.start, end: s.end });
     for (const uid of Object.keys(vac)) for (const d of vac[uid]) (availMap[uid] = availMap[uid] || {})[d] = { user_id: Number(uid), date: d, kind: 'vac' };
   }
-  return { week, status: w.status, published_at: w.published_at, location: loc, days, warnings: warn, is_admin: admin, avail: availMap, elsewhere };
+  const adjMap = admin ? require('./extra').weekMap(locId, week, end) : undefined; // +20 / −20 у графіку — лише адміністраторам
+  return { week, status: w.status, published_at: w.published_at, location: loc, days, warnings: warn, is_admin: admin, avail: availMap, elsewhere, adj: adjMap };
 }
 app.get('/api/schedule/:loc', wrap(req => {
   const locId = Number(req.params.loc); needMember(req, locId);
@@ -344,8 +345,7 @@ app.post('/api/adjustments', wrap(req => {
 app.delete('/api/adjustments/:id', wrap(req => {
   const a = get('SELECT * FROM adjustments WHERE id=?', Number(req.params.id)); if (!a) bad('not found');
   needAdmin(req, a.location_id); needOpen(req, a.location_id, a.date);
-  run('UPDATE adjustments SET deleted=1 WHERE id=?', a.id);
-  L.audit(req.user, a.location_id, 'adjustment_delete', { user: L.userName(a.user_id), date: a.date, minutes: a.minutes, kind: a.kind });
+  require('./extra').annul(req, a, String((req.body && req.body.reason) || req.query.reason || '').trim().slice(0, 300));
   return { ok: true };
 }));
 
@@ -665,7 +665,8 @@ require('./telegram').register(app, { wrap, bad, forbid, L }); // Telegram-бо�
 require('./vacations').register(app, { wrap, needMember, bad, forbid }); // урлопи
 
 require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // назва вкладки «Пшецена» і зміна для завдань
-require('./przecena').register(app, { wrap, needMember, bad, forbid }); // пшецена і прострочка: списки товарів з файлів, завдання для нових
+require('./przecena').register(app, { wrap, needMember, bad, forbid });
+require('./extra').register(app, { wrap, needAdmin, bad, forbid }); // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));

@@ -79,14 +79,14 @@ function renderPick() {
 async function logout() { await api('POST', '/api/logout'); S.me = null; sessionStorage.clear(); renderLogin(); }
 
 const PAGES = {
-  home: { fn: pageHome }, schedule: { fn: pageSchedule }, report: { fn: pageReport }, expired: { fn: pageExpired }, scheduleall: { fn: pageScheduleAll }, avail: { fn: pageMyAvail }, vacation: { fn: pageVacation }, disposition: { fn: pageDisposition, admin: true }, tasks: { fn: pageTasks, admin: true }, hours: { fn: pageHours }, requests: { fn: pageRequests }, notes: { fn: pageNotes },
+  home: { fn: pageHome }, schedule: { fn: pageSchedule }, report: { fn: pageReport }, expired: { fn: pageExpired }, scheduleall: { fn: pageScheduleAll }, avail: { fn: pageMyAvail }, vacation: { fn: pageVacation }, disposition: { fn: pageDisposition, admin: true }, extratime: { fn: pageExtraTime, admin: true }, tasks: { fn: pageTasks, admin: true }, hours: { fn: pageHours }, requests: { fn: pageRequests }, notes: { fn: pageNotes },
   warnings: { fn: pageWarnings, admin: true }, shiftcards: { fn: pageShiftCards, admin: true }, reports: { fn: pageReports, admin: true }, workers: { fn: pageWorkers, admin: true },
   locations: { fn: pageLocations, owner: true }, months: { fn: pageMonths, admin: true }, audit: { fn: pageAudit, admin: true },
   settings: { fn: pageSettings }, notifications: { fn: pageNotifications },
 };
 function navHtml(page) {
   const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', t('nav_requests')], ['notes', t('nav_notes')]];
-  if (isAdmin()) items.push(['scheduleall', t('nav_schedule_all')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['warnings', t('nav_warnings')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
+  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['scheduleall', t('nav_schedule_all')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['warnings', t('nav_warnings')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
   if (isOwner()) items.push(['locations', t('nav_locations')]);
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
   if (S.me.expired && S.me.expired[S.loc]) items.splice(1, 0, ['expired', '⛔ ' + t('ex_title')]);
@@ -189,7 +189,7 @@ async function pageSchedule(el) {
           <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${d.closed ? 'disabled' : ''}><option value="">—</option>${v.avail ? workerOptionsByAvail(v.avail, d.date, st, en, c && c.user_id) : S.workers.map(u => `<option value="${u.id}" ${c && c.user_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${c && c.user_id && !S.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
           ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
           ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${d.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${d.closed ? 'disabled' : ''}></div>` : ''}
-          ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}
+          ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
           ${sl === 'dl' && d.delivery ? `<span class="small">📦 ${pal(d.delivery.pallets)} ${t('pallets_short')} (${esc(d.delivery.name)})</span>` : ''}
           ${v.status === 'published' && c && c.id && !d.closed && sl !== 'dl' ? `<div class="acts"><button class="sm" data-fix="${c.id}">✎ ${t('fact')}</button></div>` : ''}
@@ -282,7 +282,7 @@ function adjModal(done, preset = {}) {
     <label class="f"><span>${t('kind')}</span><select id="ak"><option value="extra">${t('kind_extra')}</option><option value="training" ${preset.kind === 'training' ? 'selected' : ''}>${t('kind_training')}</option></select></label>
     <label class="f"><span>${t('worker')}</span><select id="au">${S.workers.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
     <label class="f"><span>${t('date')}</span><input type="date" id="ad" value="${today()}"></label>
-    <label class="f"><span>${t('minutes')}</span><input type="number" id="am" min="1" step="5" value="20"></label>
+    <label class="f"><span>${t('minutes')}</span><input type="number" id="am" step="5" value="20"><small class="mute">${t('adj_minus_hint')}</small></label>
     <label class="f"><span>${t('comment_required')}</span><textarea id="ac"></textarea></label><div id="aerr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="aok">${t('save')}</button></div>`);
   $('#aok', b).onclick = async () => { try { await api('POST', '/api/adjustments', { location_id: S.loc, kind: $('#ak', b).value, user_id: $('#au', b).value, date: $('#ad', b).value, minutes: Number($('#am', b).value), comment: $('#ac', b).value }); closeModal(); toast(t('saved')); done && done(); } catch (e) { $('#aerr', b).innerHTML = errBox(e); } };
@@ -1094,7 +1094,7 @@ async function pageScheduleAll(el, keepMsg) {
             <div class="row" style="gap:4px;flex-wrap:nowrap">${empty ? `<span class="excl" title="${t('warn_empty', { slot: slotName(sl) })}">!</span>` : ''}<select class="who" ${day.closed ? 'disabled' : ''}><option value="">—</option>${saOptions(d.workers, d.v.avail, date, sl, st, en, c && c.user_id)}${c && c.user_id && !d.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
             ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
             ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${day.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${day.closed ? 'disabled' : ''}></div>` : ''}
-            ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}
+            ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}
             <span class="small red sa-conf"></span>
           </div></td>`;
       });
@@ -1238,7 +1238,7 @@ async function pageScheduleMobile(el, mode) {
         const empty = admin && d.v.status === 'published' && sl !== 'dl' && day.date >= today() && !c.user_id;
         const mine = c.user_id === S.me.user.id;
         const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>📦 ${pal(day.delivery.pallets)}</small>` : '';
-        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${pl}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
+        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${pl}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
       });
       h += '</tr>';
     });
@@ -1369,6 +1369,54 @@ async function pageExpired(el) {
     try { const res = await api('POST', '/api/przecena/import', { name: f.name, data: b64 }); box.innerHTML = `<div class="okbox" style="white-space:pre-line">${esc(res.text)}</div>`; await refreshMe(); setTimeout(() => pageExpired(el), 2500); }
     catch (er) { box.innerHTML = errBox(er); }
   };
+}
+
+// ---------------- ДОДАТКОВИЙ ЧАС: ІСТОРІЯ Й АНУЛЮВАННЯ (адміністратор) ----------------
+/** Маленьке «+20» (зелене) або «−20» (червоне) біля імені в графіку — лише адміністраторам. */
+function adjBadge(map, date, uid) {
+  const a = map && map[date] && map[date][uid]; if (!a || !a.m) return '';
+  return `<span class="adj-b ${a.m > 0 ? 'plus' : 'minus'}" title="${esc(t('kind_extra') + ': ' + a.info)}">${a.m > 0 ? '+' : '−'}${Math.abs(a.m)}</span>`;
+}
+const XF = { loc: null, month: null, user: '', status: '' };
+async function pageExtraTime(el) {
+  if (XF.loc === null) XF.loc = String(S.loc);
+  XF.month = XF.month || today().slice(0, 7);
+  const [from, to] = monthRange(XF.month);
+  const [rows, users] = await Promise.all([
+    api('GET', `/api/adjustments?loc=${XF.loc}&from=${from}&to=${to}${XF.user ? '&user=' + XF.user : ''}${XF.status ? '&status=' + XF.status : ''}`),
+    api('GET', '/api/users')]);
+  const active = rows.filter(a => !a.deleted);
+  const sum = k => active.filter(a => a.kind === k).reduce((s, a) => s + a.minutes, 0);
+  const fm = m => (m > 0 ? '+' : m < 0 ? '−' : '') + hmShort(Math.abs(m));
+  el.innerHTML = `<div class="row"><h1 class="grow">⏱ ${t('nav_extratime')}</h1><button class="pri" id="xadd">+ ${t('add_extra_admin')}</button></div>
+    <div class="card"><div class="row">
+      <select id="xl"><option value="all">${t('all_locations')}</option>${S.me.locations.map(l => `<option value="${l.id}" ${String(l.id) === XF.loc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+      <input type="month" id="xm" value="${XF.month}">
+      <select id="xu"><option value="">${t('all_workers')}</option>${users.filter(u => u.active).map(u => `<option value="${u.id}" ${String(u.id) === XF.user ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+      <select id="xs"><option value="">${t('xt_all')}</option><option value="active" ${XF.status === 'active' ? 'selected' : ''}>${t('xt_active')}</option><option value="annulled" ${XF.status === 'annulled' ? 'selected' : ''}>${t('xt_annulled')}</option></select>
+    </div><p class="small" style="margin:8px 0 0">${t('xt_sum')}: <b class="${sum('extra') < 0 ? 'red' : ''}">${fm(sum('extra'))}</b>${sum('training') ? ` · ${t('kind_training')}: <b>${fm(sum('training'))}</b>` : ''}</p></div>
+    <div class="card list">${rows.map(a => `<div class="item"><div class="grow ${a.deleted ? 'mute' : ''}">
+        <div class="row"><span class="adj-b ${a.deleted ? '' : (a.minutes > 0 ? 'plus' : 'minus')}" style="font-size:13px">${a.minutes > 0 ? '+' : '−'}${Math.abs(a.minutes)} ${t('min')}</span>
+          <b class="${a.deleted ? 'cancel' : ''}">${esc(a.user_name)}</b><span class="small">${ddmm(a.date)} ${t('dow_' + dow(a.date))} · ${esc(a.location)} · ${t('kind_' + a.kind)}</span>
+          ${a.deleted ? `<span class="pill rejected">${t('xt_annulled_one')}</span>` : ''}</div>
+        <div class="small">${esc(a.comment || '')}</div>
+        <div class="small mute">${a.request_id ? `${t('src_request')} #${a.request_id} · ` : ''}${t('xt_added')}: ${esc(a.created_name || '—')}${a.approved_name ? ` · ${t('c_approved_by')}: ${esc(a.approved_name)}` : ''} · ${lts(a.created_at)}</div>
+        ${a.deleted ? `<div class="small red">✕ ${t('xt_annulled_by')}: ${esc(a.annulled_name || '—')}${a.annulled_at ? ', ' + lts(a.annulled_at) : ''}${a.annul_reason ? ' — ' + esc(a.annul_reason) : ''}</div>` : ''}</div>
+      ${!a.deleted && !a.closed ? `<button class="sm danger" data-annul="${a.id}">${t('xt_annul')}</button>` : (a.closed && !a.deleted ? '<span class="small mute">🔒</span>' : '')}</div>`).join('') || `<p class="mute">${t('no_data')}</p>`}</div>
+    <p class="small mute">${t('xt_help')}</p>`;
+  const reload = () => pageExtraTime(el);
+  $('#xl', el).onchange = e => { XF.loc = e.target.value; reload(); };
+  $('#xm', el).onchange = e => { XF.month = e.target.value; reload(); };
+  $('#xu', el).onchange = e => { XF.user = e.target.value; reload(); };
+  $('#xs', el).onchange = e => { XF.status = e.target.value; reload(); };
+  $('#xadd', el).onclick = () => adjModal(reload);
+  $$('[data-annul]', el).forEach(b => b.onclick = () => {
+    const a = rows.find(x => x.id === Number(b.dataset.annul));
+    const m = modal(`<h2>${t('xt_annul')}</h2><p><b>${esc(a.user_name)}</b> · ${ddmm(a.date)} · ${a.minutes > 0 ? '+' : '−'}${Math.abs(a.minutes)} ${t('min')}<br><span class="small">${esc(a.comment || '')}</span></p>
+      <label class="f"><span>${t('xt_reason')}</span><textarea id="xr" maxlength="300"></textarea></label><div id="xerr"></div>
+      <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="danger" id="xok">${t('xt_annul')}</button></div>`);
+    $('#xok', m).onclick = async () => { try { await api('POST', `/api/adjustments/${a.id}/annul`, { reason: $('#xr', m).value }); closeModal(); toast(t('saved')); reload(); } catch (e) { $('#xerr', m).innerHTML = errBox(e); } };
+  });
 }
 
 window.closeModal = closeModal;
