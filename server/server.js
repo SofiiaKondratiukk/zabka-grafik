@@ -288,8 +288,8 @@ function applyShiftChange(shift, patch, moveNeighbour, t) {
   const upd = { ...shift, ...patch };
   proposed.push(upd);
   const neighbours = [];
-  if (moveNeighbour && !shift.cancelled && ['s1', 's2'].includes(shift.slot)) {
-    const others = all("SELECT * FROM shifts WHERE location_id=? AND date=? AND slot IN ('s1','s2') AND id<>? AND cancelled=0 AND user_id IS NOT NULL", shift.location_id, shift.date, shift.id);
+  if (moveNeighbour && !shift.cancelled && ['s1', 's2', 's1x', 's2x'].includes(shift.slot)) {
+    const others = all("SELECT * FROM shifts WHERE location_id=? AND date=? AND slot IN ('s1','s2','s1x','s2x') AND id<>? AND cancelled=0 AND user_id IS NOT NULL", shift.location_id, shift.date, shift.id);
     for (const o of others) {
       if (patch.end != null && o.start === shift.end && patch.end !== shift.end) { const n = { ...o, start: patch.end }; proposed.push(n); neighbours.push(n); }
       if (patch.start != null && o.end === shift.start && patch.start !== shift.start) { const n = { ...o, end: patch.start }; proposed.push(n); neighbours.push(n); }
@@ -666,7 +666,8 @@ require('./vacations').register(app, { wrap, needMember, bad, forbid }); // ур
 
 require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // назва вкладки «Пшецена» і зміна для завдань
 require('./przecena').register(app, { wrap, needMember, bad, forbid });
-require('./extra').register(app, { wrap, needAdmin, bad, forbid }); // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
+require('./extra').register(app, { wrap, needAdmin, bad, forbid });
+require('./split').register(app, { wrap, needAdmin, bad }); // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js
 
 app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));

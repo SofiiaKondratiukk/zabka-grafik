@@ -21,7 +21,7 @@ const hm = min => min == null ? '' : String(Math.floor(min / 60)).padStart(2, '0
 const parseHM = s => { if (s == null || s === '') return null; if (typeof s === 'number') return s; const m = /^(\d{1,2}):(\d{2})$/.exec(String(s).trim()); if (!m) return NaN; return +m[1] * 60 + +m[2]; };
 function dates(from, to) { const r = []; for (let d = from; d <= to; d = addDays(d, 1)) r.push(d); return r; }
 const DELIVERY_DOW = [0, 2, 3, 4]; // лише для демо-даних; день доставки визначає адміністратор у графіку
-const TIMED = ['s1', 's2', 'rs'];
+const TIMED = ['s1', 's2', 'rs', 's1x', 's2x', 'rsx']; // *x — друга частина розділеної зміни (заміна)
 
 function defaults(date, slot) {
   const sun = dow(date) === 6;
@@ -87,13 +87,16 @@ function validate(proposed, opts = {}, t = (k, p) => k) {
       if (s.start == null || s.end == null || isNaN(s.start) || isNaN(s.end) || s.start < 0 || s.end > 1440 || s.start >= s.end)
         errors.push(t('err_time', { date, slot: t('slot_' + s.slot), name: userName(s.user_id) }));
     }
-    // per location: s1 / s2 never overlap; strict equality when editing schedule
+    // per location: shifts (incl. split parts *x) never overlap — always one person; strict handover when editing schedule
     for (const loc of touchedLocs) {
-      const s1 = map.get(loc + ':s1'), s2 = map.get(loc + ':s2');
-      if (s1 && s2 && s1.user_id && s2.user_id && !s1.cancelled && !s2.cancelled) {
-        if (s1.end > s2.start) errors.push(t('err_overlap_slots', { date, a: userName(s1.user_id), b: userName(s2.user_id), t1: hm(s1.end), t2: hm(s2.start) }));
-        else if (opts.strictHandover && s1.end !== s2.start) errors.push(t('err_handover', { date, t1: hm(s1.end), t2: hm(s2.start) }));
+      const act = sl => { const s = map.get(loc + ':' + sl); return s && s.user_id && !s.cancelled ? s : null; };
+      for (const group of [['s1', 's1x', 's2', 's2x'], ['rs', 'rsx']]) {
+        const g = group.map(act).filter(Boolean).sort((a, b) => a.start - b.start);
+        for (let i = 1; i < g.length; i++) if (g[i - 1].end > g[i].start)
+          errors.push(t('err_overlap_slots', { date, a: userName(g[i - 1].user_id), b: userName(g[i].user_id), t1: hm(g[i - 1].end), t2: hm(g[i].start) }));
       }
+      const first = act('s1x') || act('s1'), s2 = act('s2');
+      if (opts.strictHandover && first && s2 && first.end < s2.start) errors.push(t('err_handover', { date, t1: hm(first.end), t2: hm(s2.start) }));
     }
     // per user: no overlapping intervals (any location)
     const byUser = {};

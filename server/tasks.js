@@ -56,7 +56,7 @@ function recipients(task) {
   const shifts = all('SELECT * FROM shifts WHERE location_id=? AND date=? AND user_id IS NOT NULL AND cancelled=0', task.location_id, task.date)
     .filter(s => L.isPublished(s.location_id, s.date));
   const win = s => s.slot === 'dl' ? { start: 360, end: 1380 } : { start: s.start, end: s.end };
-  if (task.target === 'slot') { const s = shifts.find(x => x.slot === task.slot); return s ? [{ user_id: s.user_id, ...win(s) }] : []; }
+  if (task.target === 'slot') return shifts.filter(x => x.slot === task.slot || x.slot === task.slot + 'x').map(s => ({ user_id: s.user_id, ...win(s) })); // і той, хто заміняє частину зміни
   if (task.target === 'user') {
     const mine = shifts.filter(s => s.user_id === task.user_id);
     return [{ user_id: task.user_id, start: mine.length ? Math.min(...mine.map(s => win(s).start)) : 480, end: mine.length ? Math.max(...mine.map(s => win(s).end)) : 1380 }];

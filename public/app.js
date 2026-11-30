@@ -192,13 +192,14 @@ async function pageSchedule(el) {
           ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
           ${sl === 'dl' && d.delivery ? `<span class="small">📦 ${pal(d.delivery.pallets)} ${t('pallets_short')} (${esc(d.delivery.name)})</span>` : ''}
-          ${v.status === 'published' && c && c.id && !d.closed && sl !== 'dl' ? `<div class="acts"><button class="sm" data-fix="${c.id}">✎ ${t('fact')}</button></div>` : ''}
+          ${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], !d.closed) : ''}
+          ${c && c.id && c.user_id && !d.closed && sl !== 'dl' ? `<div class="acts">${v.status === 'published' ? `<button class="sm" data-fix="${c.id}">✎ ${t('fact')}</button>` : ''}${!d.cells[sl + 'x'] && !c.cancelled ? `<button class="sm" data-split="${c.id}">✂ ${t('split')}</button>` : ''}</div>` : ''}
           ${v.status === 'published' && sl === 'dl' && !d.closed && (c || d.delivery) && d.date <= today() ? `<div class="acts"><button class="sm" data-pal="${d.date}">📦 ${t('pallets_short')}</button></div>` : ''}
           ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
         </div></td>`;
       } else {
         const mine = c && c.user_id === S.me.user.id;
-        html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}">${c && c.user_id ? `<span class="nm ${c.cancelled ? 'cancel' : ''}"><span class="${mine ? 'me' : ''}">${esc(c.name)}</span></span>${timeLabel(c) ? `<span class="tm">${esc(timeLabel(c))}</span>` : ''}` : '<span class="mute">—</span>'}
+        html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}">${c && c.user_id ? `<span class="nm ${c.cancelled ? 'cancel' : ''}"><span class="${mine ? 'me' : ''}">${esc(c.name)}</span></span>${timeLabel(c) ? `<span class="tm">${esc(timeLabel(c))}</span>` : ''}` : '<span class="mute">—</span>'}${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], false, S.me.user.id) : ''}
           ${sl === 'dl' && d.delivery && d.delivery.pallets != null && mine ? `<span class="small">📦 ${pal(d.delivery.pallets)}</span>` : ''}</div></td>`;
       }
     }
@@ -246,6 +247,8 @@ async function pageSchedule(el) {
     dupCheck(); toast(t('copied_check'));
   };
   $$('[data-fix]', el).forEach(b => b.onclick = () => fixShiftModal(v, Number(b.dataset.fix), () => pageSchedule(el)));
+  $$('[data-split]', el).forEach(b => b.onclick = () => splitModal(v, Number(b.dataset.split), () => pageSchedule(el)));
+  $$('[data-unsplit]', el).forEach(b => b.onclick = () => unsplit(Number(b.dataset.unsplit), () => pageSchedule(el)));
   $$('[data-pal]', el).forEach(b => b.onclick = () => palletModal(b.dataset.pal, v, () => pageSchedule(el)));
   $('#addadj').onclick = () => adjModal(() => pageSchedule(el));
 }
@@ -1094,7 +1097,7 @@ async function pageScheduleAll(el, keepMsg) {
             <div class="row" style="gap:4px;flex-wrap:nowrap">${empty ? `<span class="excl" title="${t('warn_empty', { slot: slotName(sl) })}">!</span>` : ''}<select class="who" ${day.closed ? 'disabled' : ''}><option value="">—</option>${saOptions(d.workers, d.v.avail, date, sl, st, en, c && c.user_id)}${c && c.user_id && !d.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
             ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
             ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${day.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${day.closed ? 'disabled' : ''}></div>` : ''}
-            ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}
+            ${c && c.cancelled ? `<span class="small red">✕ ${t('cancelled')}</span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? splitLine(day.cells[sl + 'x'], false) : ''}
             <span class="small red sa-conf"></span>
           </div></td>`;
       });
@@ -1238,7 +1241,7 @@ async function pageScheduleMobile(el, mode) {
         const empty = admin && d.v.status === 'published' && sl !== 'dl' && day.date >= today() && !c.user_id;
         const mine = c.user_id === S.me.user.id;
         const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>📦 ${pal(day.delivery.pallets)}</small>` : '';
-        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${pl}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
+        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
       });
       h += '</tr>';
     });
@@ -1280,6 +1283,8 @@ async function pageScheduleMobile(el, mode) {
       <div class="pk-list"><button type="button" class="pk ${!c.user_id ? 'on' : ''}" data-u=""><span>— ${t('nobody')}</span></button>
       ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}</div>
       <div class="row" style="margin-top:10px">${single && d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">✎ ${t('fact')}</button>` : ''}
+      ${single && c.id && st[k].user_id && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">✂ ${t('split')}</button>` : ''}
+      ${single && day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">✕ ${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
       ${single && d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}</div>`);
     const apply = uid => {
       const s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
@@ -1291,6 +1296,8 @@ async function pageScheduleMobile(el, mode) {
     $$('.pk', body).forEach(b => b.onclick = () => apply(b.dataset.u));
     if ($('#pkok', body)) $('#pkok', body).onclick = () => apply(String(c.user_id));
     if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode));
+    if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode));
+    if ($('#pkunsplit', body)) $('#pkunsplit', body).onclick = () => unsplit(day.cells[sl + 'x'].id, () => { closeModal(); pageScheduleMobile(el, mode); });
     if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode));
   };
   const copyPrev = async () => {
@@ -1417,6 +1424,29 @@ async function pageExtraTime(el) {
       <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="danger" id="xok">${t('xt_annul')}</button></div>`);
     $('#xok', m).onclick = async () => { try { await api('POST', `/api/adjustments/${a.id}/annul`, { reason: $('#xr', m).value }); closeModal(); toast(t('saved')); reload(); } catch (e) { $('#xerr', m).innerHTML = errBox(e); } };
   });
+}
+
+// ---------------- РОЗДІЛЕННЯ ЗМІНИ (заміна з певної години) ----------------
+function splitLine(x, canUndo, meId) {
+  return `<div class="split-line ${meId && x.user_id === meId ? 'me-x' : ''}">↳ ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('split_short')})</span>${canUndo ? ` <button class="sm" data-unsplit="${x.id}" title="${t('unsplit')}">✕</button>` : ''}</div>`;
+}
+function splitModal(v, id, done) {
+  let c; v.days.forEach(d => Object.values(d.cells).forEach(x => { if (x.id === id) c = x; }));
+  const mid = Math.min(c.end - 30, Math.max(c.start + 30, Math.round((c.start + c.end) / 2 / 30) * 30));
+  const b = modal(`<h2>✂ ${t('split')}</h2><p class="small mute">${t('split_help')}</p>
+    <p><b>${shiftText({ ...c })}</b></p>
+    <label class="f"><span>${t('split_time', { name: esc(c.name) })}</span><input type="time" id="spt" value="${hm(c.slot === 's2' ? Math.max(c.start + 30, Math.min(1080, c.end - 30)) : mid)}"></label>
+    <label class="f"><span>${t('split_who')}</span><select id="spu">${S.workers.filter(u => u.id !== c.user_id).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+    <label class="f"><span>${t('comment_opt')}</span><input id="spc" maxlength="300" placeholder="${t('split_ph')}" style="width:100%"></label>
+    <div id="sperr"></div><div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="spok">${t('split')}</button></div>`);
+  $('#spok', b).onclick = async () => {
+    try { await api('POST', `/api/shifts/${id}/split`, { time: $('#spt', b).value, user_id: Number($('#spu', b).value), comment: $('#spc', b).value }); closeModal(); toast(t('saved')); done(); }
+    catch (e) { $('#sperr', b).innerHTML = errBox(e); }
+  };
+}
+async function unsplit(id, done) {
+  if (!confirm(t('unsplit_q'))) return;
+  try { await api('DELETE', `/api/shifts/${id}/split`); toast(t('saved')); done(); } catch (e) { toast(e.message); }
 }
 
 window.closeModal = closeModal;
