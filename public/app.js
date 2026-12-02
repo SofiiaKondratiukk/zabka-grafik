@@ -231,6 +231,7 @@ async function pageSchedule(el) {
   $$('.cell[data-slot]', el).forEach(c => c.addEventListener('change', dupCheck));
   dupCheck();
   $$('[data-restore]', el).forEach(b => b.onclick = () => { const c = b.closest('.cell'); c.dataset.restore = '1'; b.closest('.rst-l').innerHTML = `↩ ${t('restore_pending')}`; });
+  $$('.cell[data-slot]', el).forEach(c => { const sel = $('.who', c); if (sel) sel.addEventListener('change', () => autoFitCell(c, v.avail)); });
   const collect = () => $$('.cell', el).map(c => ({ restore: c.dataset.restore === '1', date: c.dataset.date, slot: c.dataset.slot, user_id: $('.who', c).value || null, start: $('.st', c) ? $('.st', c).value : null, end: $('.en', c) ? $('.en', c).value : null }));
   const save = async publish => {
     if ($$('.dup-bad', el).length && !confirm(t('dup_confirm'))) return;
@@ -693,6 +694,27 @@ const avDesc = e => {
   return t('av_' + e.kind);
 };
 const avClass = e => !e ? 'av-none' : e.kind === 'all' ? 'av-full' : (e.kind === 'no' || e.kind === 'vac') ? 'av-no' : 'av-part';
+/** Час зміни, підлаштований під доступність працівника (напр. «Можу від 17:30» → 17:30–23:00). */
+function fitAvail(e, date, s, en) {
+  const iv = avInterval(e, date); if (!iv) return [s, en];
+  const ns = Math.max(s, iv[0]), ne = Math.min(en, iv[1]);
+  return ns < ne ? [ns, ne] : [s, en];
+}
+/** Після вибору працівника в клітинці (комп'ютер): якщо час ще стандартний — підставити час із диспозиції. */
+function autoFitCell(c, avail) {
+  const sl = c.dataset.slot; if (!avail || sl === 'dl' || !$('.st', c)) return;
+  const uid = $('.who', c).value; if (!uid) return;
+  const e = (avail[uid] || {})[c.dataset.date]; if (!e || e.kind === 'all') return;
+  const [ds, de] = DEF(c.dataset.date, sl);
+  const st = $('.st', c), en = $('.en', c);
+  if (parseHM(st.value) !== ds || parseHM(en.value) !== de) return; // час уже змінювали вручну
+  const [ns, ne] = fitAvail(e, c.dataset.date, ds, de);
+  if (ns === ds && ne === de) return;
+  $('.times', c).style.display = '';
+  if (ns !== ds) { st.value = hm(ns); st.dispatchEvent(new Event('change', { bubbles: true })); }
+  if (ne !== de) { en.value = hm(ne); en.dispatchEvent(new Event('change', { bubbles: true })); }
+  toast(t('av_autofit', { name: $('.who', c).selectedOptions[0].textContent.replace(/^\S+\s/, '').split(' — ')[0], time: `${hm(ns)}–${hm(ne)}` }));
+}
 function avInterval(e, date) {
   if (!e || e.kind === 'no' || e.kind === 'vac') return null;
   if (e.kind === 'all') return [0, 1440];
@@ -1132,6 +1154,8 @@ async function pageScheduleAll(el, keepMsg) {
     if (c.dataset.slot === 's1' && en) en.addEventListener('change', () => { const o = other('s2'); if (o) { $('.st', o).value = en.value; $('.times', o).style.display = ''; } });
     if (c.dataset.slot === 's2' && st) st.addEventListener('change', () => { const o = other('s1'); if (o) { $('.en', o).value = st.value; $('.times', o).style.display = ''; } });
     c.addEventListener('change', markConflicts);
+    const sel = $('.who', c); const dd = data.find(x => String(x.loc.id) === c.dataset.loc);
+    if (sel) sel.addEventListener('change', () => autoFitCell(c, dd && dd.v.avail));
   });
   markConflicts();
   const go = w => { saWeek = w; pageScheduleAll(el); };
@@ -1298,14 +1322,19 @@ async function pageScheduleMobile(el, mode) {
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">✂ ${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">✕ ${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
       ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}</div>`);
-    const apply = uid => {
-      const s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
+    const apply = (uid, fit) => {
+      let s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
+      // час ще не змінювали — підставити час із диспозиції (напр. «від 17:30»)
+      if (fit && uid && sl !== 'dl' && d.v.avail && s === defS && en === defE) {
+        const e = (d.v.avail[uid] || {})[date];
+        if (e && e.kind !== 'all') { const [ns, ne] = fitAvail(e, date, s, en); if (ns !== s || ne !== en) { s = ns; en = ne; toast(t('av_autofit', { name: (d.workers.find(w => w.id === Number(uid)) || {}).name || '', time: `${hm(s)}–${hm(en)}` })); } }
+      }
       st[k] = { ...st[k], user_id: uid ? Number(uid) : null, start: uid ? s : null, end: uid ? en : null, cancelled: 0, restore: !!(uid && st[k].cancelled) };
       if (uid && sl === 's1' && st[k2] && st[k2].user_id) st[k2].start = en; // пересменка: кінець 1-ї = початок 2-ї
       if (uid && sl === 's2' && st[k1] && st[k1].user_id) st[k1].end = s;
       mobDirty = true; closeModal(); render();
     };
-    $$('.pk', body).forEach(b => b.onclick = () => apply(b.dataset.u));
+    $$('.pk', body).forEach(b => b.onclick = () => apply(b.dataset.u, true));
     if ($('#pkok', body)) $('#pkok', body).onclick = () => apply(String(c.user_id));
     if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
     if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
