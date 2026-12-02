@@ -303,6 +303,51 @@ const reportsDef = {
       { title: t('multi_location_workers'), rows: multi, columns: [{ k: 'name', l: t('c_worker'), t: 'text' }, { k: 'location', l: t('c_location'), t: 'text' }, { k: 'total', l: t('c_total_hm'), t: 'hm' }, { k: 'pallets', l: t('c_pallets'), t: 'pallets' }, { k: 'pay', l: t('c_pay'), t: 'money' }] }] };
   },
 
+  // Перевірка: графік не збігається з диспозицією (людина поставлена не в свій час, «не може» або в урлопі)
+  availcheck(p) {
+    const t = p.t;
+    const AV = require('./avail');
+    const ivOf = (e, date) => {
+      if (!e || e.kind === 'no') return null;
+      if (e.kind === 'all') return [0, 1440];
+      if (['s1', 's2', 'rs'].includes(e.kind)) { const d = L.defaults(date, e.kind); return [d.start, d.end]; }
+      if (e.kind === 'from') return [e.start, 1440];
+      if (e.kind === 'to') return [0, e.end];
+      return [e.start, e.end];
+    };
+    const rows = []; const byWorker = {};
+    for (const locId of p.locIds) {
+      const shifts = all(`SELECT * FROM shifts WHERE location_id=? AND date BETWEEN ? AND ? AND user_id IS NOT NULL AND cancelled=0 ${p.userId ? 'AND user_id=' + Number(p.userId) : ''} ORDER BY date, start`, locId, p.from, p.to)
+        .filter(s => L.isPublished(locId, s.date));
+      for (const s of shifts) {
+        const isDl = s.slot === 'dl';
+        const vac = get("SELECT 1 FROM vacations WHERE user_id=? AND status='approved' AND start<=? AND end>=?", s.user_id, s.date, s.date);
+        const e = get('SELECT * FROM availability WHERE user_id=? AND date=?', s.user_id, s.date);
+        let status = null, fix = '';
+        if (vac) status = 'vac';
+        else if (!e) continue; // диспозицію не заповнено — не перевіряємо
+        else {
+          const iv = ivOf(e, s.date);
+          if (!iv) status = 'no';
+          else if (!isDl && !(iv[0] <= s.start && iv[1] >= s.end)) {
+            status = 'partial';
+            const ns = Math.max(s.start, iv[0]), ne = Math.min(s.end, iv[1]);
+            fix = ns < ne ? `${L.hm(ns)}–${L.hm(ne)}` : '';
+          }
+        }
+        if (!status) continue;
+        const name = L.userName(s.user_id);
+        rows.push({ date: s.date, dow: t('dow_' + L.dow(s.date)), location: locName(locId), slot: t('slot_' + s.slot), name,
+          shift: isDl ? '' : `${L.hm(s.start)}–${L.hm(s.end)}`, avail: vac ? t('av_vac') : AV.describe(e, t), status: t('ac_' + status), fix, _cls: status === 'partial' ? 'diff' : 'warn' });
+        byWorker[name] = byWorker[name] || { name, no: 0, partial: 0, vac: 0 }; byWorker[name][status]++;
+      }
+    }
+    return { title: t('r_availcheck'), sections: [
+      { title: rows.length ? t('ac_found', { n: rows.length }) : t('ac_none'), rows, columns: [{ k: 'date', l: t('c_date'), t: 'text' }, { k: 'dow', l: '', t: 'text' }, ...(p.locIds.length > 1 ? [{ k: 'location', l: t('c_location'), t: 'text' }] : []),
+        { k: 'slot', l: t('c_slot'), t: 'text' }, { k: 'name', l: t('c_worker'), t: 'text' }, { k: 'shift', l: t('ac_in_schedule'), t: 'text' }, { k: 'avail', l: t('ac_in_avail'), t: 'text' }, { k: 'status', l: t('c_status'), t: 'text' }, { k: 'fix', l: t('ac_fix'), t: 'text' }] },
+      { title: t('totals_by_worker'), rows: Object.values(byWorker).sort((a, b) => a.name.localeCompare(b.name)), totals: true, columns: [{ k: 'name', l: t('c_worker'), t: 'text' }, { k: 'partial', l: t('ac_partial'), t: 'int', sum: true }, { k: 'no', l: t('ac_no'), t: 'int', sum: true }, { k: 'vac', l: t('ac_vac'), t: 'int', sum: true }] }] };
+  },
+
   compare(p) {
     const t = p.t;
     const m = p.from.slice(0, 7); const pm = L.prevMonth(m);

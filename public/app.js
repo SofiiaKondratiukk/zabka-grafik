@@ -434,7 +434,7 @@ function reportTable(s, opts = {}) {
   const after = (s.afterRows || []).map(r => `<tr class="bold">${s.columns.map(c => `<td class="${num(c) ? 'n' : ''}">${fmtCell(c, r[c.k], r)}</td>`).join('')}</tr>`).join('');
   return `<div class="tbl-wrap"><table class="t"><thead>${head}</thead><tbody>${rows || `<tr><td colspan="${s.columns.length}" class="mute">${t('no_data')}</td></tr>`}${tot}${after}</tbody></table></div>`;
 }
-const REPORTS = ['payroll', 'daily', 'weekly', 'deliveries', 'extra', 'money', 'requests', 'warnings', 'summary', 'compare'];
+const REPORTS = ['payroll', 'daily', 'weekly', 'availcheck', 'deliveries', 'extra', 'money', 'requests', 'warnings', 'summary', 'compare'];
 async function pageReports(el) {
   R.month = R.month || today().slice(0, 7); R.week = R.week || weekStart(today());
   if (!R.from) { [R.from, R.to] = monthRange(R.month); }
