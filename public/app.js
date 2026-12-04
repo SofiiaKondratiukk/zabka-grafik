@@ -87,20 +87,21 @@ const PAGES = {
 /* Вкладки згруповано: зверху — лише головні розділи, а всередині розділу — підвкладки.
    Старі адреси (#/workers, #/notes, #/audit …) працюють як і раніше — відкривають потрібну підвкладку. */
 const NAV_GROUPS = [
-  { k: 'schedule', items: ['schedule', 'disposition', 'shiftcards', 'vacation', 'avail'], label: () => t('nav_schedule') },
+  { k: 'home', items: ['home', 'shiftcards'], label: () => t('nav_home') },
+  { k: 'schedule', items: ['schedule', 'disposition', 'vacation', 'avail'], label: () => t('nav_schedule') },
   { k: 'tasks', items: ['tasks', 'notes'], label: () => isAdmin() ? t('nav_tasks_notes') : null },
-  { k: 'hours', items: ['hours', 'extratime', 'reports'], label: n => n > 1 ? t('nav_hours_reports') : null },
+  { k: 'hours', items: ['reports', 'extratime', 'hours'], label: n => n > 1 ? t('nav_hours_reports') : null },
   { k: 'settings', items: ['settings', 'workers', 'locations', 'audit'], label: () => t('nav_settings') },
 ];
 const pageOk = k => { if (k === 'notes' && isAdmin()) return false; const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
-const navLabel = k => ({ schedule: t('nav_schedule'), disposition: t('nav_disposition'), shiftcards: t('nav_shiftcards'), vacation: t('nav_vacation'), avail: t('nav_avail'),
+const navLabel = k => ({ home: t('nav_home'), schedule: t('nav_schedule'), disposition: t('nav_disposition'), shiftcards: t('nav_shiftcards'), vacation: t('nav_vacation'), avail: t('nav_avail'),
   tasks: t('nav_tasks'), notes: t('nav_notes'), hours: t('nav_hours'), extratime: '⏱ ' + t('nav_extratime'), reports: t('nav_reports'),
   settings: t('nav_settings_general'), workers: t('nav_workers'), locations: t('nav_locations'), audit: t('nav_audit') })[k] || k;
 function navGroupOf(page) { return NAV_GROUPS.find(g => g.items.includes(page)); }
 function navHtml(page) {
   const grp = k => { const g = NAV_GROUPS.find(x => x.k === k); const vis = g.items.filter(pageOk); if (!vis.length) return null;
     return [vis[0], g.label(vis.length) || navLabel(vis[0]), g]; };
-  const items = [['home', t('nav_home')], grp('schedule'), ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], grp('tasks'), grp('hours')];
+  const items = [grp('home'), grp('schedule'), ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], grp('tasks'), grp('hours')];
   if (isAdmin()) items.push(['months', '💰 ' + t('nav_months_budget')]);
   items.push(grp('settings'));
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
