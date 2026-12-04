@@ -145,12 +145,17 @@ function register(app, { wrap, bad, forbid }) {
   app.get('/api/budget/locs', wrap(req => budgetLocs(req.user)));
   app.get('/api/budget', wrap(req => {
     const loc = need(req, req.query.loc); const m = String(req.query.month || L.monthOf(L.warsawNow().date)); if (!okMonth(m)) bad('month');
-    return view(loc, m, req.user.id);
+    const v = view(loc, m, req.user.id);
+    // минулий місяць — для порівняння (зарплата, видатки, надходження, дохід)
+    const pm = L.prevMonth(m); const pv = view(loc, pm, null, true);
+    v.prev = { month: pm, income: pv.income, expense: pv.expense, other: pv.other, wages: pv.wages.total, rest: pv.rest,
+      has: !!(pv.income || pv.expense), people: Object.fromEntries(pv.wages.people.filter(p => !p.skipped).map(p => [p.name, p.accrued])) };
+    return v;
   }));
   app.get('/api/budget/history', wrap(req => {
-    const loc = need(req, req.query.loc); let m = L.monthOf(L.warsawNow().date); const out = [];
-    for (let i = 0; i < 6; i++) { if (i === 0 || monthRow(loc, m) || get('SELECT 1 FROM budget_entries WHERE location_id=? AND month=? AND deleted=0', loc, m)) out.push(summary(loc, m)); m = L.prevMonth(m); }
-    return out;
+    const loc = need(req, req.query.loc); let m = okMonth(req.query.month) ? String(req.query.month) : L.monthOf(L.warsawNow().date); const out = [];
+    for (let i = 0; i < 6; i++) { const s = summary(loc, m); if (i === 0 || s.income || s.expense || get('SELECT 1 FROM budget_entries WHERE location_id=? AND month=? AND deleted=0', loc, m)) out.push(s); m = L.prevMonth(m); }
+    return out.reverse();
   }));
   app.post('/api/budget/entries', wrap(req => {
     const loc = need(req, req.body.location_id); const e = body(req); open(req, loc, e.month);

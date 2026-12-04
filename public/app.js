@@ -1746,7 +1746,7 @@ async function pageBudget(el) {
   const locs = await api('GET', '/api/budget/locs');
   if (!locs.length) { el.innerHTML = `<h1>💰 ${t('nav_months_budget')}</h1><div class="card mute">${t('bg_no_locs')}</div>`; return; }
   if (!locs.some(l => l.id === bgLoc)) bgLoc = (locs.find(l => l.id === S.loc) || locs[0]).id;
-  const [v, hist] = await Promise.all([api('GET', `/api/budget?loc=${bgLoc}&month=${bgMonth}`), api('GET', `/api/budget/history?loc=${bgLoc}`)]);
+  const [v, hist] = await Promise.all([api('GET', `/api/budget?loc=${bgLoc}&month=${bgMonth}`), api('GET', `/api/budget/history?loc=${bgLoc}&month=${bgMonth}`)]);
   const shift = n => { const [y, m] = bgMonth.split('-').map(Number); return fd(new Date(Date.UTC(y, m - 1 + n, 1))).slice(0, 7); };
   const ro = v.closed;
   const rowsOf = kind => v.entries.filter(e => e.kind === kind).map(e => `<tr><td>${esc(e.category)}${e.recurring_id ? ` <span class="small mute" title="${t('bg_recurring_help')}">↻</span>` : ''}${e.comment ? `<div class="small mute">${esc(e.comment)}</div>` : ''}</td><td class="small mute" style="white-space:nowrap">${ddmm(e.date)}</td><td class="n" style="white-space:nowrap">${zl(e.amount)}</td>
@@ -1773,14 +1773,14 @@ async function pageBudget(el) {
           <tr class="bg-auto"><td>${t('bg_wages')} <span class="small mute">${ddmm(w.from)}–${ddmm(w.to)}</span> <span class="pill pub" title="${t('bg_wages_help')}">${ro ? '🔒' : '⟳'} ${t('bg_from_app')}</span> <button class="sm" id="bgw">${t('bg_details')}</button></td><td></td><td class="n">${zl(w.total)}</td><td></td></tr>
           ${rowsOf('expense')}
           <tr class="total"><td colspan="2">${t('bg_expense_total')}</td><td class="n">${zl(v.expense)}</td><td></td></tr></tbody></table></div>
-        <div id="bgwd" style="display:none"><p class="small mute">${t('bg_wages_help')}</p><p class="small"><b>${t('bg_period')}: ${ddmm(w.from)} – ${ddmm(w.to)}</b></p><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('c_worker')}</th><th>${t('c_total_dec')}</th><th>${t('c_accrued')}</th><th>${t('c_advance')}</th></tr></thead><tbody>
-          ${w.people.map(p => `<tr class="${p.skipped ? 'mute' : ''}"><td>${esc(p.name)}${p.skipped ? ` <span class="small">(${t('bg_admin_skipped')})</span>` : ''}</td><td class="n">${p.hours != null ? String(p.hours).replace('.', ',') : ''}</td><td class="n">${zl(p.accrued)}</td><td class="n">${p.advance ? zl(p.advance) : ''}</td></tr>`).join('') || `<tr><td colspan="4" class="mute">${t('no_data')}</td></tr>`}
+        <div id="bgwd" style="display:none"><p class="small mute">${t('bg_wages_help')}</p><p class="small"><b>${t('bg_period')}: ${ddmm(w.from)} – ${ddmm(w.to)}</b></p><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('c_worker')}</th><th>${t('c_total_dec')}</th><th>${t('c_accrued')}</th><th>${t('bg_prev_short')}</th><th>${t('bg_change')}</th><th>${t('c_advance')}</th></tr></thead><tbody>
+          ${w.people.map(p => `<tr class="${p.skipped ? 'mute' : ''}"><td>${esc(p.name)}${p.skipped ? ` <span class="small">(${t('bg_admin_skipped')})</span>` : ''}</td><td class="n">${p.hours != null ? String(p.hours).replace('.', ',') : ''}</td><td class="n">${zl(p.accrued)}</td><td class="n mute">${!p.skipped && v.prev && v.prev.people[p.name] != null ? zl(v.prev.people[p.name]) : ''}</td><td class="n">${p.skipped || !v.prev ? '' : chgHtml(p.accrued, v.prev.people[p.name] || 0, false, true)}</td><td class="n">${p.advance ? zl(p.advance) : ''}</td></tr>`).join('') || `<tr><td colspan="6" class="mute">${t('no_data')}</td></tr>`}
         </tbody></table></div></div></div>
     </div>
     ${cats.length ? `<div class="card"><h2 style="margin-top:0">${t('bg_chart')}</h2><div class="bg-chart"><div class="bg-donut" style="background:conic-gradient(${stops.join(',')})"><div></div></div>
       <div class="bg-legend">${cats.map(([c, a], i) => `<div><span style="background:${BG_COLORS[i % BG_COLORS.length]}"></span>${esc(catName(c))} — ${zl(a)} <b>${Math.round(a / v.expense * 100)}%</b></div>`).join('')}</div></div></div>` : ''}
-    <div class="card"><h2 style="margin-top:0">${t('bg_history')}</h2><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('month')}</th><th>${t('bg_income')}</th><th>${t('bg_wages')}</th><th>${t('bg_expense')}</th><th>${t('bg_rest_short')}</th><th></th></tr></thead><tbody>
-      ${hist.map(h => `<tr class="click" data-m="${h.month}"><td>${h.month}</td><td class="n">${zl(h.income)}</td><td class="n">${zl(h.wages)}</td><td class="n">${zl(h.expense)}</td><td class="n"><b class="${h.rest < 0 ? 'red' : 'green'}">${zl(h.rest)}</b></td><td>${h.closed ? '🔒' : ''}</td></tr>`).join('')}</tbody></table></div></div>
+    ${statsHtml(v)}
+    ${adminChartHtml(hist, bgMonth)}
     <details class="card" id="bgrec"><summary><b>${t('bg_recurring')}</b> <span class="small mute">— ${t('bg_recurring_help')}</span></summary>
       <div id="recbox" style="margin-top:8px"></div>
       <label class="f" style="margin-top:8px"><input type="checkbox" id="bginc" ${w.incl ? 'checked' : ''}> ${t('bg_incl_admins')}</label>
@@ -1790,7 +1790,7 @@ async function pageBudget(el) {
   const reload = () => pageBudget(el);
   const goM = m => { bgMonth = m; reload(); };
   $('#bm1', el).onclick = () => goM(shift(-1)); $('#bm2', el).onclick = () => goM(shift(1)); $('#bm', el).onchange = e => e.target.value && goM(e.target.value);
-  $$('tr[data-m]', el).forEach(r => r.onclick = () => goM(r.dataset.m));
+  $$('[data-gm]', el).forEach(r => r.onclick = () => goM(r.dataset.gm));
   $('#bgw', el).onclick = () => { const x = $('#bgwd', el); x.style.display = x.style.display === 'none' ? '' : 'none'; };
   $$('[data-add]', el).forEach(b => b.onclick = () => budgetModal(v, { kind: b.dataset.add }, reload));
   $$('[data-ed]', el).forEach(b => b.onclick = () => budgetModal(v, v.entries.find(e => e.id === Number(b.dataset.ed)), reload));
@@ -1817,6 +1817,41 @@ async function pageBudget(el) {
   recRender();
   $('#recadd', el).onclick = () => { rec.push({ kind: 'expense', category: '', amount: '', active: true }); recRender(); };
   $('#recsave', el).onclick = async () => { try { await api('PUT', '/api/budget/recurring', { location_id: bgLoc, items: rec, incl_admins: $('#bginc', el).checked }); toast(t('bg_recurring_saved')); reload(); } catch (e) { toast(e.message); } };
+}
+/** Зміна порівняно з минулим місяцем: +2000 zł (+20%). goodUp — зростання це добре (надходження, дохід) чи погано (видатки). */
+function chgHtml(cur, prev, goodUp, compact) {
+  const d = Math.round((cur - prev) * 100) / 100;
+  if (!prev && !cur) return '<span class="mute">—</span>';
+  if (!d) return `<span class="mute">0 zł${compact ? '' : ' (0%)'}</span>`;
+  const pct = prev ? Math.round(d / Math.abs(prev) * 100) : null;
+  const good = goodUp ? d > 0 : d < 0;
+  const big = pct == null || Math.abs(pct) >= 20;
+  return `<span class="chg-v ${good ? 'up-good' : 'up-bad'} ${big ? 'big' : ''}" title="${t(good ? 'bg_chg_good' : 'bg_chg_bad')}">${d > 0 ? '▲ +' : '▼ −'}${zl(Math.abs(d))}${pct != null ? ` (${pct > 0 ? '+' : '−'}${Math.abs(pct)}%)` : ` (${t('bg_new')})`}</span>`;
+}
+function statsHtml(v) {
+  const p = v.prev; if (!p) return '';
+  const mm = m => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleString(S.lang === 'pl' ? 'pl-PL' : 'uk-UA', { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
+  const row = (label, cur, prev, goodUp, bold) => `<tr class="${bold ? 'bold' : ''}"><td>${label}</td><td class="n">${zl(cur)}</td><td class="n mute">${zl(prev)}</td><td class="n">${chgHtml(cur, prev, goodUp)}</td></tr>`;
+  return `<div class="card"><h2 style="margin-top:0">📊 ${t('bg_stats', { m: mm(p.month) })}</h2>
+    ${p.has ? '' : `<p class="small mute">${t('bg_no_prev')}</p>`}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th></th><th>${mm(v.month)}</th><th>${mm(p.month)}</th><th>${t('bg_change')}</th></tr></thead><tbody>
+      ${row(t('bg_wages'), v.wages.total, p.wages, false)}
+      ${row(t('bg_other_exp'), v.other, p.other, false)}
+      ${row(t('bg_expense_total'), v.expense, p.expense, false)}
+      ${row(t('bg_income_total'), v.income, p.income, true)}
+      ${row(t('bg_rest'), v.rest, p.rest, true, true)}
+    </tbody></table></div><p class="small mute">${t('bg_stats_help')}</p></div>`;
+}
+/** Дохід адміністратора по місяцях: стовпчики + зміна до попереднього місяця. */
+function adminChartHtml(hist, cur) {
+  if (!hist || hist.length < 2) return '';
+  const max = Math.max(...hist.map(h => Math.abs(h.rest)), 1);
+  return `<div class="card"><h2 style="margin-top:0">📈 ${t('bg_admin_months')}</h2><div class="bg-bars">${hist.map((h, i) => {
+    const prev = i ? hist[i - 1] : null;
+    return `<div class="bg-bar ${h.month === cur ? 'cur' : ''}" data-gm="${h.month}" title="${h.month}"><div class="bv">${zl(h.rest)}</div>
+      <div class="bcol"><div class="${h.rest < 0 ? 'neg' : ''}" style="height:${Math.max(3, Math.round(Math.abs(h.rest) / max * 120))}px"></div></div>
+      <div class="bm">${h.month}${h.closed ? ' 🔒' : ''}</div><div class="bc">${prev ? chgHtml(h.rest, prev.rest, true, false) : ''}</div></div>`;
+  }).join('')}</div></div>`;
 }
 function budgetModal(v, e, done) {
   const isNew = !e.id; const kind = e.kind || 'expense';
