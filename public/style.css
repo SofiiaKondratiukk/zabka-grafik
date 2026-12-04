@@ -227,6 +227,12 @@ table.ct td .adj-b{margin:2px 0 0;display:inline-block}
 .bg-legend span{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .bg-rec{margin-bottom:6px;flex-wrap:wrap}
 .green{color:var(--acc)}
+.tr-line{font-size:12.5px;margin-top:2px;padding:2px 6px;border-left:3px solid #8e24aa;background:var(--acc2);border-radius:4px}
+.tr-line .sm{padding:0 6px;font-size:11px}
+.tr-line.me-x,.tr-m.me-x{font-weight:700}
+small.tr-m{display:block;color:#8e24aa}
+.rr{border-top:1px solid var(--line);padding:8px 0}
+.rr .row label{white-space:nowrap}
 .chg-v{white-space:nowrap;font-weight:600;padding:1px 6px;border-radius:5px}
 .chg-v.up-good{color:#1b7f3b}.chg-v.up-bad{color:var(--red)}
 .chg-v.big.up-good{background:#dff3e4}.chg-v.big.up-bad{background:var(--redbg)}

@@ -196,13 +196,14 @@ function weekView(locId, week, user) {
   const end = L.addDays(week, 6);
   const rows = all('SELECT * FROM shifts WHERE location_id=? AND date BETWEEN ? AND ?', locId, week, end);
   const dels = all('SELECT * FROM deliveries WHERE location_id=? AND date BETWEEN ? AND ?', locId, week, end);
+  const trainings = require('./training').forWeek(locId, week, end); // навчання в графіку
   for (const d of L.dates(week, end)) {
     const cells = {};
     for (const s of rows.filter(r => r.date === d)) cells[s.slot] = { ...s, name: L.userName(s.user_id), plan_name: L.userName(s.plan_user_id) };
     const del = dels.find(x => x.date === d);
-    days.push({ date: d, dow: L.dow(d), cells, delivery: del ? { ...del, name: L.userName(del.user_id), photos: require('./dphotos').visible(locId, d, user) } : null, delivery_day: !!(cells.dl && cells.dl.user_id), closed: L.isClosed(locId, d) });
+    days.push({ date: d, dow: L.dow(d), cells, training: trainings.filter(x => x.date === d), delivery: del ? { ...del, name: L.userName(del.user_id), photos: require('./dphotos').visible(locId, d, user) } : null, delivery_day: !!(cells.dl && cells.dl.user_id), closed: L.isClosed(locId, d) });
   }
-  if (!admin && w.status !== 'published') return { week, status: 'hidden', location: loc, days: days.map(d => ({ ...d, cells: {}, delivery: null })) };
+  if (!admin && w.status !== 'published') return { week, status: 'hidden', location: loc, days: days.map(d => ({ ...d, cells: {}, training: [], delivery: null })) };
   const warn = admin ? L.warnings([locId], week, end, tFor(user.id)) : [];
   let availMap, elsewhere;
   if (admin) { // диспозиція для вибору працівника на зміну
@@ -411,7 +412,8 @@ app.get('/api/my/hours', wrap(req => {
     return { date: r.date, dow: L.dow(r.date), location: locName(r.location_id),
       shifts: r.shifts.map(s => `${L.hm(s.start)}–${L.hm(s.end)}`), planned: r.planned.map(s => `${L.hm(s.start)}–${L.hm(s.end)}`),
       sched: r.sched, extra: r.extra, training: r.training, pallets: r.pallets, deliveries: r.deliveries,
-      adj: r.adj.map(a => ({ kind: a.kind, minutes: a.minutes, comment: a.comment })), sum: m.total };
+      adj: r.adj.map(a => ({ kind: a.kind, minutes: a.minutes, comment: a.comment })), sum: m.total,
+      trainings: (r.trainings || []).map(s => `${L.hm(s.start)}–${L.hm(s.end)}`), special: r.special || null };
   });
   const tot = rows.reduce((a, r) => ({ sched: a.sched + r.sched, extra: a.extra + r.extra, training: a.training + r.training, pallets: a.pallets + r.pallets, sum: a.sum + r.sum }), { sched: 0, extra: 0, training: 0, pallets: 0, sum: 0 });
   return { month, rows, totals: tot, rate: u.rate, training_rate: u.training_rate };
@@ -678,7 +680,9 @@ require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // н
 require('./przecena').register(app, { wrap, needMember, bad, forbid });
 require('./extra').register(app, { wrap, needAdmin, bad, forbid });
 require('./split').register(app, { wrap, needAdmin, bad });
-require('./userdel').register(app, { wrap, bad, forbid, hash, loginKey }); // повне видалення працівника (дані лишаються)
+require('./userdel').register(app, { wrap, bad, forbid, hash, loginKey });
+require('./raterule').register(app, { wrap, bad, forbid }); // особлива ставка за доставку під час зміни
+require('./training').register(app, { wrap, bad, forbid, notify, tFor }); // навчання в графіку // повне видалення працівника (дані лишаються)
 require('./budget').register(app, { wrap, bad, forbid }); // бюджет: дохід адміністраторів, видатки, надходження
 require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js

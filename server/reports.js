@@ -11,7 +11,7 @@ function addMoney(rows, mlist, locIds) {
   const ms = M().sums(mlist);
   for (const uid of ms.keys()) if (!rows.some(r => r.user_id === uid)) {
     const u = userRow(uid);
-    rows.push({ user_id: uid, name: u.name, rate: u.rate, trate: u.training_rate, shifts: 0, sched: 0, extra: 0, training: 0, total: 0, pallets: 0, deliveries: 0, sum_hours: 0, sum_pallets: 0, pay: 0, locs: new Set(mlist.filter(e => e.user_id === uid).map(e => e.location_id)) });
+    rows.push({ user_id: uid, name: u.name, rate: u.rate, trate: u.training_rate, shifts: 0, sched: 0, extra: 0, training: 0, total: 0, pallets: 0, deliveries: 0, sum_hours: 0, sum_pallets: 0, dl_bonus: 0, sp_days: 0, pay: 0, locs: new Set(mlist.filter(e => e.user_id === uid).map(e => e.location_id)) });
   }
   for (const r of rows) { const m = ms.get(r.user_id) || M().empty(); Object.assign(r, m, M().settle(r.pay, m)); }
   rows.sort((x, y) => x.name.localeCompare(y.name));
@@ -29,16 +29,19 @@ const MONEY_COLS = t => [
 function aggregate(recs) {
   const by = new Map();
   for (const r of recs) {
-    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set() });
+    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [] });
     const a = by.get(r.user_id);
-    a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training; a.pallets += r.pallets; a.deliveries += r.deliveries;
+    a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
+    if (r.special) a.sp.push({ min: r.sched + r.extra, rate: r.special.rate });
+    if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
     a.locs.add(r.location_id);
   }
   return [...by.values()].map(a => {
     const u = userRow(a.user_id);
     const sumHours = (a.sched + a.extra) / 60 * u.rate + a.training / 60 * u.training_rate;
     const sumPallets = a.deliveries ? 40 * a.deliveries + 80 * a.pallets : 0;
-    return { ...a, name: u.name, rate: u.rate, trate: u.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, pay: r2(sumHours + sumPallets) };
+    const dlBonus = r2(a.sp.reduce((s, x) => s + x.min / 60 * Math.max(0, x.rate - u.rate), 0)); // доплата до особливої ставки
+    return { ...a, name: u.name, rate: u.rate, trate: u.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, dl_bonus: dlBonus, sp_days: a.sp.length, pay: r2(sumHours + sumPallets + dlBonus) };
   }).sort((x, y) => x.name.localeCompare(y.name));
 }
 
@@ -68,7 +71,8 @@ function payrollSection(p, locIds, title, withStatus) {
     { k: 'deliveries', l: t('c_deliveries'), t: 'int', sum: true },
     { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true },
     { k: 'sum_pallets', l: t('c_sum_pallets'), t: 'money', sum: true, f: 'IF({deliveries}>0,40*{deliveries}+80*{pallets},0)' },
-    { k: 'pay', l: t('c_earned'), t: 'money', sum: true, f: '{sum_hours}+{sum_pallets}' },
+    { k: 'dl_bonus', l: t('c_dl_bonus'), t: 'money', sum: true },
+    { k: 'pay', l: t('c_earned'), t: 'money', sum: true, f: '{sum_hours}+{sum_pallets}+{dl_bonus}' },
     ...MONEY_COLS(t),
     ...(withStatus ? [{ k: 'status', l: t('c_status'), t: 'text', ui: 'status' }] : []),
   ];
@@ -139,6 +143,8 @@ const reportsDef = {
         const changed = s.plan_user_id !== s.user_id || s.plan_start !== s.start || s.plan_end !== s.end;
         return `${t('slot_' + s.slot)} ${L.hm(s.start)}–${L.hm(s.end)}` + (changed ? ` (${t('plan')}: ${s.plan_user_id !== s.user_id ? L.userName(s.plan_user_id) + ' ' : ''}${L.hm(s.plan_start)}–${L.hm(s.plan_end)}; ${t('src_changed')})` : ` (${t('src_schedule')})`);
       });
+      (r.trainings || []).forEach(s => sh.push(`🎓 ${t('kind_training')} ${L.hm(s.start)}–${L.hm(s.end)} (${t('src_schedule')})`));
+      if (r.special) sh.push(`💰 ${t('c_dl_bonus')}: ${r.special.rate} zł/${t('h')}`);
       const m = L.money(r, u);
       return { date: r.date, dow: t('dow_' + L.dow(r.date)), location: locName(r.location_id), shifts: sh.join('; '), sched: r.sched, extra: r.extra, training: r.training,
         pallets: r.pallets || '', source: [...src, r.delivery ? `${t('c_pallets')}: ${r.delivery.pallets} (${t('confirmed_by')} ${L.userName(r.delivery.confirmed_by)})` : ''].filter(Boolean).join('; '), sum: r2(m.total), _cls: L.dow(r.date) === 6 ? 'sun' : '' };
@@ -237,9 +243,10 @@ const reportsDef = {
       const confirmed = del && del.pallets != null;
       const isDay = L.isDeliveryDay(locId, d);
       if (!confirmed && !(isDay && d <= now.date) && !sch) continue;
-      const sum = confirmed ? L.palletPay(del.pallets) : 0;
+      const paid = !confirmed || require('./raterule').palletsPaid(locId, d, uid);
+      const sum = confirmed && paid ? L.palletPay(del.pallets) : 0;
       rows.push({ date: d, dow: t('dow_' + L.dow(d)), location: locName(locId), name: L.userName(uid) || '—', pallets: confirmed ? del.pallets : null, sum: confirmed ? sum : null,
-        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
+        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' + (paid ? '' : ' · ' + t('rr_in_rate')) : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
       if (confirmed) { const k = uid; byUser[k] = byUser[k] || { name: L.userName(uid), count: 0, pallets: 0, sum: 0 }; byUser[k].count++; byUser[k].pallets += del.pallets; byUser[k].sum += sum; }
     }
     return { title: t('r_deliveries'), sections: [

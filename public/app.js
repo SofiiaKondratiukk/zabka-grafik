@@ -213,7 +213,7 @@ async function pageSchedule(el) {
         </div></td>`;
       } else {
         const mine = c && c.user_id === S.me.user.id;
-        html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}">${c && c.user_id ? `<span class="nm ${c.cancelled ? 'cancel' : ''}"><span class="${mine ? 'me' : ''}">${esc(c.name)}</span></span>${timeLabel(c) ? `<span class="tm">${esc(timeLabel(c))}</span>` : ''}` : '<span class="mute">—</span>'}${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], false, S.me.user.id) : ''}
+        html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}">${c && c.user_id ? `<span class="nm ${c.cancelled ? 'cancel' : ''}"><span class="${mine ? 'me' : ''}">${esc(c.name)}</span></span>${timeLabel(c) ? `<span class="tm">${esc(timeLabel(c))}</span>` : ''}` : '<span class="mute">—</span>'}${sl !== 'dl' && d.cells[sl + 'x'] ? splitLine(d.cells[sl + 'x'], false, S.me.user.id) : ''}${trLines(d, sl, false)}
           ${sl === 'dl' && d.delivery && d.delivery.pallets != null && mine ? `<span class="small">📦 ${pal(d.delivery.pallets)}</span>${d.delivery.photos && d.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(d.delivery.photos)}</div>` : ''}` : ''}</div></td>`;
       }
     }
@@ -525,7 +525,8 @@ async function pageWorkers(el) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('name')}</th><th>${t('login')}</th><th>${t('c_locations')}</th>${rates ? `<th>${t('c_rate')}</th><th>${t('c_trate')}</th>` : ''}<th>Telegram</th><th>${t('status')}</th><th></th></tr></thead><tbody>
     ${users.map(u => `<tr class="${u.active ? '' : 'mute'}"><td><b>${esc(u.name)}</b>${['admin', 'owner'].includes(u.role) ? ` <span class="pill pub">${t('admin')}</span>` : ''}</td><td>${esc(u.login)}</td><td>${u.locations.map(id => esc((locs.find(l => l.id === id) || {}).name || '#' + id)).join(', ')}</td>
       ${rates ? `<td class="n">${u.rate != null ? zl(u.rate) : ''}</td><td class="n">${u.training_rate != null ? zl(u.training_rate) : ''}</td>` : ''}<td>${u.tg_linked ? '✓' : '—'}</td><td>${u.active ? t('active') : t('inactive')}</td><td><button class="sm" data-edit="${u.id}">✎</button></td></tr>`).join('')}
-    </tbody></table></div><p class="small mute">${t('workers_help')}</p><div id="udeleted"></div>`;
+    </tbody></table></div><p class="small mute">${t('workers_help')}</p><div id="udeleted"></div><div id="rrbox"></div>`;
+  if (isOwner()) rateRulesCard($('#rrbox', el)).catch(() => {});
   // видалені працівники — можна повернути
   api('GET', '/api/users/deleted').then(list => {
     if (!list.length) return;
@@ -1318,8 +1319,10 @@ async function pageScheduleDesk(el, mode, keepMsg) {
       ${sl === 'dl' && day.delivery ? `<span class="small">📦 ${pal(day.delivery.pallets)} ${t('pallets_short')} (${esc(day.delivery.name)})</span>${day.delivery.photos && day.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(day.delivery.photos)}</div>` : (day.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
       ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
       ${x ? partHtml(d, day, sl, x, x.start, x.end) : ''}
+      ${trLines(day, sl, !day.closed)}
       <div class="acts">${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button>` : ''}
         ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>✂${multi ? '+' : ' ' + t('part_add')}</button>` : ''}
+        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm" type="button" data-tr="${d.loc.id}|${date}|${sl}" title="${t('tr_add_help')}">🎓${multi ? '' : ' ' + t('tr_short')}</button>` : ''}
         ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">📦${multi ? '' : ' ' + t('pallets_short')}</button>` : ''}</div>
     </div></td>`;
   };
@@ -1399,6 +1402,8 @@ async function pageScheduleDesk(el, mode, keepMsg) {
     else if (b.dataset.prestore) { const p = b.closest('.part'); p.dataset.restore = '1'; b.closest('.rst-l').innerHTML = `↩ ${t('restore_pending')}`; }
     else if (b.dataset.fix) { const [loc, id] = b.dataset.fix.split('|'); fixShiftModal(D[loc].v, Number(id), () => reload(), D[loc].workers); }
     else if (b.dataset.pal) { const [loc, date] = b.dataset.pal.split('|'); palletModal(date, D[loc].v, () => reload(), D[loc].workers, Number(loc)); }
+    else if (b.dataset.tr) { const [loc, date, sl] = b.dataset.tr.split('|'); trainingModal(Number(loc), date, sl, D[loc].workers, () => reload()); }
+    else if (b.dataset.trdel) trainingDelete(Number(b.dataset.trdel), () => reload());
   });
   $$('.cell[data-slot]', el).forEach(c => {
     const sl = c.dataset.slot;
@@ -1550,7 +1555,7 @@ async function pageScheduleMobile(el, mode) {
         const empty = admin && d.v.status === 'published' && sl !== 'dl' && day.date >= today() && !c.user_id;
         const mine = c.user_id === S.me.user.id;
         const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>📦 ${pal(day.delivery.pallets)}${day.delivery.photos && day.delivery.photos.length ? ' 📷' + day.delivery.photos.length : (admin ? ' <span class="red">📸✕</span>' : '')}</small>` : '';
-        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
+        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">🎓 ${esc(x.name)} ${hm(x.start)}–${hm(x.end)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}${dup[k] ? '<small>🔴</small>' : ''}</td>`;
       });
       h += '</tr>';
     });
@@ -1595,7 +1600,9 @@ async function pageScheduleMobile(el, mode) {
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">✎ ${t('fact')}</button>` : ''}
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">✂ ${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">✕ ${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
-      ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}</div>`);
+      ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">📦 ${t('pallets_short')}</button>` : ''}
+      ${sl !== 'dl' && !day.closed && !mobDirty ? `<button class="sm" id="pktr">🎓 ${t('tr_short')}</button>` : ''}</div>
+      ${sl !== 'dl' ? trLines(day, sl, !day.closed && !mobDirty) : ''}`);
     const apply = (uid, fit) => {
       let s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
       // час ще не змінювали — підставити час із диспозиції (напр. «від 17:30»)
@@ -1614,6 +1621,8 @@ async function pageScheduleMobile(el, mode) {
     if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
     if ($('#pkunsplit', body)) $('#pkunsplit', body).onclick = () => unsplit(day.cells[sl + 'x'].id, () => { closeModal(); pageScheduleMobile(el, mode); });
     if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode), d.workers, d.loc.id);
+    if ($('#pktr', body)) $('#pktr', body).onclick = () => trainingModal(d.loc.id, date, sl, d.workers, () => pageScheduleMobile(el, mode));
+    $$('[data-trdel]', body).forEach(b => b.onclick = () => trainingDelete(Number(b.dataset.trdel), () => { closeModal(); pageScheduleMobile(el, mode); }));
   };
   const copyPrev = async () => {
     for (const d of data) {
@@ -1878,6 +1887,50 @@ function adminChartHtml(hist, cur) {
       <div class="bcol"><div class="${h.rest < 0 ? 'neg' : ''}" style="height:${Math.max(3, Math.round(Math.abs(h.rest) / max * 120))}px"></div></div>
       <div class="bm">${h.month}${h.closed ? ' 🔒' : ''}</div><div class="bc">${prev ? chgHtml(h.rest, prev.rest, true, false) : ''}</div></div>`;
   }).join('')}</div></div>`;
+}
+// ---------------- НАВЧАННЯ В ГРАФІКУ ----------------
+function trLines(day, sl, canDel) {
+  return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">🎓 ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
+}
+function trainingModal(locId, date, sl, workers, done) {
+  const [ds] = DEF(date, sl);
+  const b = modal(`<h2>🎓 ${t('tr_title')}</h2><p class="small mute">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}<br>${t('tr_help')}</p>
+    <label class="f"><span>${t('worker')}</span><select id="tru">${workers.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+    <div class="row"><label class="f grow"><span>${t('start')}</span><input type="time" id="trs" value="${hm(ds)}"></label><label class="f grow"><span>${t('end')}</span><input type="time" id="tre" value="${hm(Math.min(ds + 240, 1380))}"></label></div>
+    <label class="f"><span>${t('comment_opt')}</span><input id="trc" maxlength="200" style="width:100%"></label><div id="trerr"></div>
+    <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="trok">${t('save')}</button></div>`);
+  $('#trok', b).onclick = async () => {
+    try { await api('POST', '/api/training', { location_id: locId, date, slot: sl, user_id: Number($('#tru', b).value), start: $('#trs', b).value, end: $('#tre', b).value, comment: $('#trc', b).value }); closeModal(); toast(t('saved')); done(); }
+    catch (e) { $('#trerr', b).innerHTML = errBox(e); }
+  };
+}
+async function trainingDelete(id, done) {
+  if (!confirm(t('tr_del_q'))) return;
+  try { await api('DELETE', `/api/training/${id}`); toast(t('saved')); done(); } catch (e) { toast(e.message); }
+}
+/** Налаштування: особлива ставка за доставку під час зміни (картка на сторінці «Працівники»). */
+async function rateRulesCard(box) {
+  let rules = await api('GET', '/api/rate-rules');
+  const locs = S.me.locations;
+  const render = () => {
+    box.innerHTML = `<div class="card"><h2 style="margin-top:0">💰 ${t('rr_title')}</h2><p class="small mute">${t('rr_help')}</p>
+      ${rules.map((r, i) => `<div class="rr" data-i="${i}"><div class="row"><select class="rl">${locs.map(l => `<option value="${l.id}" ${l.id === r.location_id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+        <label>${t('c_rate')} <input class="rrate" type="number" step="0.1" min="0" value="${r.rate}" style="width:80px"> zł/${t('h')}</label><button class="sm danger rdel">✕</button></div>
+        <div class="row small" style="margin-top:4px">${[0, 1, 2, 3, 4, 5, 6].map(d => `<label><input type="checkbox" class="rd" value="${d}" ${r.dows.includes(d) ? 'checked' : ''}> ${t('dow_' + d)}</label>`).join('')}</div>
+        <label class="small"><input type="checkbox" class="rp" ${r.pallets ? 'checked' : ''}> ${t('rr_pallets')}</label></div>`).join('') || `<p class="mute small">${t('no_data')}</p>`}
+      <div class="row"><button id="rradd">+ ${t('rr_add')}</button><span class="grow"></span><button class="pri" id="rrsave">${t('save')}</button></div></div>`;
+    $$('.rr', box).forEach(row => {
+      const r = rules[Number(row.dataset.i)];
+      $('.rl', row).onchange = e => { r.location_id = Number(e.target.value); };
+      $('.rrate', row).oninput = e => { r.rate = e.target.value; };
+      $$('.rd', row).forEach(c => c.onchange = () => { r.dows = $$('.rd', row).filter(x => x.checked).map(x => Number(x.value)); });
+      $('.rp', row).onchange = e => { r.pallets = e.target.checked; };
+      $('.rdel', row).onclick = () => { rules.splice(Number(row.dataset.i), 1); render(); };
+    });
+    $('#rradd', box).onclick = () => { rules.push({ location_id: S.loc, dows: [0, 2, 4], rate: 35, pallets: false }); render(); };
+    $('#rrsave', box).onclick = async () => { try { await api('PUT', '/api/rate-rules', { rules }); toast(t('saved')); rules = await api('GET', '/api/rate-rules'); render(); } catch (e) { toast(e.message); } };
+  };
+  render();
 }
 function budgetModal(v, e, done) {
   const isNew = !e.id; const kind = e.kind || 'expense';
