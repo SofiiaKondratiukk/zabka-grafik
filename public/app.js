@@ -86,7 +86,7 @@ const PAGES = {
 };
 function navHtml(page) {
   const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', t('nav_requests')], ['notes', t('nav_notes')]];
-  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['scheduleall', t('nav_schedule_all')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['warnings', t('nav_warnings')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
+  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['warnings', t('nav_warnings')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
   if (isOwner()) items.push(['locations', t('nav_locations')]);
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
   if (S.me.expired && S.me.expired[S.loc]) items.splice(1, 0, ['expired', '⛔ ' + t('ex_title')]);
@@ -97,6 +97,7 @@ async function route() {
   if (!S.me) return renderLogin();
   if (!S.loc) return renderPick();
   let page = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'home';
+  if (page === 'scheduleall') { schView = 'all'; page = 'schedule'; }
   const def = PAGES[page];
   if (!def || (def.admin && !isAdmin()) || (def.owner && !isOwner())) page = 'home';
   $('#app').innerHTML = `<header class="top"><button class="loc" id="locbtn">📍 ${esc(curLoc().name)}</button><span class="sp"></span>
@@ -167,7 +168,11 @@ async function pageHome(el) {
 // ---------------- SCHEDULE ----------------
 let schWeek = null;
 async function pageSchedule(el) {
-  if (isPhone()) return pageScheduleMobile(el, 'single'); // телефон: компактна таблиця
+  el.style.maxWidth = '';
+  const mode = schMode();
+  if (isPhone()) return pageScheduleMobile(el, mode); // телефон: компактні таблиці
+  if (isAdmin()) return pageScheduleDesk(el, mode); // адміністратор: один редактор для однієї або всіх локацій
+  if (mode === 'all') return pageScheduleMobile(el, 'all');
   schWeek = schWeek || weekStart(today());
   const v = await api('GET', `/api/schedule/${S.loc}?week=${schWeek}`);
   const admin = isAdmin();
@@ -1099,6 +1104,7 @@ function saOptions(workers, avail, date, slot, s, en, selected) {
   return ['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<optgroup label="${t('av_g_' + g)}">${groups[g].map(x => opt(x, g)).join('')}</optgroup>`).join('');
 }
 async function pageScheduleAll(el, keepMsg) {
+  schView = 'all'; return pageSchedule(el);
   if (isPhone() || !isAdmin()) return pageScheduleMobile(el, 'all'); // телефон / працівник: компактні таблиці
   el.style.maxWidth = 'none'; // усі три локації на всю ширину екрана
   saWeek = saWeek || weekStart(today());
@@ -1193,6 +1199,212 @@ async function pageScheduleAll(el, keepMsg) {
   if ($('#sapub', el)) $('#sapub', el).onclick = () => { if (confirm(t('publish_q'))) saveAll(true); };
 }
 
+// ---------------- ГРАФІК (адміністратор, комп'ютер): ОДИН РЕДАКТОР ДЛЯ ОДНІЄЇ АБО ВСІХ ЛОКАЦІЙ ----------------
+let schView = (() => { try { return localStorage.getItem('schView'); } catch (e) { return null; } })();
+/** 'all' — усі локації разом, 'single' — лише вибрана (поточна) локація. Адміністратор за замовчуванням бачить усі. */
+function schMode() {
+  const many = isAdmin() || S.me.locations.length > 1;
+  if (schView === 'all' && many) return 'all';
+  if (schView === 'single' || !many) return 'single';
+  return isAdmin() ? 'all' : 'single';
+}
+window.schGo = async (mode, locId) => {
+  if (mobDirty && !confirm(t('unsaved_q'))) return;
+  schView = mode; try { localStorage.setItem('schView', mode); } catch (e) { /* ignore */ }
+  schWeek = saWeek = schWeek || saWeek || null;
+  if (locId && locId !== S.loc) { S.loc = locId; sessionStorage.setItem('loc', S.loc); await loadWorkers(); }
+  if (location.hash === '#/schedule') route(); else location.hash = '#/schedule';
+};
+const PART_SLOTS = ['s1', 's2', 'rs'];
+async function pageScheduleDesk(el, mode, keepMsg) {
+  const multi = mode === 'all';
+  el.style.maxWidth = multi ? 'none' : '';
+  const week = schWeek = saWeek = (schWeek || saWeek || weekStart(today()));
+  const end = addDays(week, 6);
+  const locList = multi ? S.me.locations : [curLoc()];
+  const data = await Promise.all(locList.map(async l => {
+    const [v, workers] = await Promise.all([api('GET', `/api/schedule/${l.id}?week=${week}`), api('GET', `/api/locations/${l.id}/workers`)]);
+    const wmap = {}; (v.warnings || []).forEach(w => { if (w.kind === 'empty') wmap[w.date + ':' + w.slot] = w; if (w.kind === 'delivery') wmap[w.date + ':dl'] = w; });
+    return { loc: v.location, v, workers, wmap, slots: ['s1', 's2', 'dl'].concat(v.location.has_restock ? ['rs'] : []) };
+  }));
+  const D = {}; data.forEach(d => { D[d.loc.id] = d; });
+  const opts = (d, date, sl, s, e, sel, selName) => `<option value="">—</option>${saOptions(d.workers, d.v.avail, date, sl, s, e, sel)}${sel && !d.workers.some(u => u.id === sel) ? `<option value="${sel}" selected>${esc(selName || '?')}</option>` : ''}`;
+  const planChg = c => c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : '';
+  // друга (третя…) людина в тій самій зміні: «з 17:30 — інша людина»
+  const partHtml = (d, day, sl, p, s, e) => {
+    const dis = day.closed ? 'disabled' : '';
+    return `<div class="part" data-pid="${p && p.id ? p.id : ''}">
+      <div class="row" style="gap:4px;flex-wrap:nowrap"><span class="small" title="${t('part_help')}">✂</span><select class="who" ${dis}>${opts(d, day.date, sl, s, e, p && p.user_id, p && p.name)}</select>${!day.closed ? `<button type="button" class="sm pdel" title="${t('part_remove')}">✕</button>` : ''}</div>
+      <div class="ptimes"><input type="time" class="st" value="${hm(s)}" ${dis}>–<input type="time" class="en" value="${hm(e)}" ${dis}></div>
+      ${p && p.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-prestore="1">↩ ${t('restore_shift')}</button></span>` : ''}${p && p.user_id ? adjBadge(d.v.adj, day.date, p.user_id) : ''}${planChg(p)}
+      ${p && p.id && p.user_id && !day.closed && d.v.status === 'published' ? `<div class="acts"><button class="sm" data-fix="${d.loc.id}|${p.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button></div>` : ''}
+      <span class="small red dup-msg"></span></div>`;
+  };
+  const cellHtml = (d, day, sl, first) => {
+    const c = day.cells[sl]; const date = day.date; const w = d.wmap[date + ':' + sl];
+    const [ds, de] = DEF(date, sl);
+    const x = sl !== 'dl' ? day.cells[sl + 'x'] : null;
+    const st = c ? c.start : ds, en = c ? c.end : de;
+    const custom = (c && sl !== 'dl' && (c.start !== ds || c.end !== de)) || x;
+    const dis = day.closed ? 'disabled' : '';
+    const pub = d.v.status === 'published';
+    return `<td data-l="${multi ? esc(d.loc.name) + ' · ' : ''}${slotName(sl)}" class="${first && multi ? 'sa-first' : ''} ${sl === 'dl' && day.delivery_day ? 'dl-day' : ''}">
+      <div class="cell sa-cell ${c && c.user_id ? '' : 'empty'}" data-loc="${d.loc.id}" data-date="${date}" data-slot="${sl}">
+      <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${dis}>${opts(d, date, sl, st, en, c && c.user_id, c && c.name)}</select>
+        ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
+      ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${dis}>–<input type="time" class="en" value="${hm(en)}" ${dis}></div>` : ''}
+      ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}${planChg(c)}
+      ${sl === 'dl' && day.delivery ? `<span class="small">📦 ${pal(day.delivery.pallets)} ${t('pallets_short')} (${esc(day.delivery.name)})</span>${day.delivery.photos && day.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(day.delivery.photos)}</div>` : (day.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
+      ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
+      ${x ? partHtml(d, day, sl, x, x.start, x.end) : ''}
+      <div class="acts">${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button>` : ''}
+        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>✂${multi ? '+' : ' ' + t('part_add')}</button>` : ''}
+        ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">📦${multi ? '' : ' ' + t('pallets_short')}</button>` : ''}</div>
+    </div></td>`;
+  };
+  // заголовок таблиці
+  const hint = sl => sl === 'dl' ? t('dl_any_day') : sl === 'rs' ? '18:00–23:00' : sl === 's1' ? '06:00/08:00–14:30' : '14:30–23:00';
+  let thead;
+  if (multi) {
+    let h1 = `<th rowspan="2">${t('day')}</th>`, h2 = '';
+    for (const d of data) {
+      h1 += `<th colspan="${d.slots.length}" class="sa-loc">${esc(d.loc.name)} ${d.v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}</th>`;
+      h2 += d.slots.map((sl, i) => `<th class="${i === 0 ? 'sa-first' : ''}">${slotName(sl)}</th>`).join('');
+    }
+    thead = `<tr>${h1}</tr><tr>${h2}</tr>`;
+  } else thead = `<tr><th>${t('day')}</th>${data[0].slots.map(s => `<th>${slotName(s)}<div class="small mute" style="font-weight:400">${hint(s)}</div></th>`).join('')}</tr>`;
+  let rows = '';
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(week, i); const dw = dow(date);
+    const closed = data.some(d => d.v.days[i].closed);
+    rows += `<tr class="${dw === 6 ? 'sun' : ''} ${date === today() ? 'today' : ''}"><td class="day" data-l="">${t('dow_full_' + dw)} <span class="d">${ddmm(date)}</span>${closed ? ' 🔒' : ''}${!multi ? ` <a href="#/shiftcards" class="small" title="${t('nav_shiftcards')}" onclick="sessionStorage.setItem('cardDate','${date}')">📋</a>` : ''}</td>`;
+    for (const d of data) d.slots.forEach((sl, si) => { rows += cellHtml(d, d.v.days[i], sl, si === 0); });
+    rows += '</tr>';
+  }
+  const anyDraft = data.some(d => d.v.status !== 'published');
+  const status1 = !multi ? `<div class="row" style="margin-bottom:6px">${data[0].v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}<span class="small mute">${t('sched_rules_info')}</span></div>` : '';
+  el.innerHTML = `<div id="schd"><div class="row" style="justify-content:space-between"><h1>${t('nav_schedule')}${multi ? ' · ' + t('sched_all_locs_short') : ''}: ${ddmm(week)} – ${ddmm(end)}.${end.slice(0, 4)}</h1>
+      <div class="row"><button id="wprev">‹</button><button id="wnow">${t('this_week')}</button><button id="wnext">›</button></div></div>
+    ${status1}${schedToggle(mode)}<p class="small mute">${t('sched_unified_help')}</p><div id="sch-err">${keepMsg || ''}</div>
+    <div class="tbl-wrap"><table class="t sch ${multi ? 'schall' : ''}"><thead>${thead}</thead><tbody>${rows}</tbody></table></div>
+    <div class="row" style="margin-top:12px"><button id="copyprev">${multi ? t('copy_prev_week_all') : t('copy_prev_week')}</button><span class="grow"></span>
+      <button id="save" class="${!anyDraft ? 'pri' : ''}">${multi ? t('save_all_locs') : (anyDraft ? t('save_draft') : t('save_published'))}</button>${anyDraft ? `<button id="publish" class="pri">${multi ? t('publish_all_locs') : t('publish')}</button>` : ''}
+      <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p></div>`;
+  bindPhotoView(el);
+  const reload = msg => pageScheduleDesk(el, mode, msg);
+  const go = w => { schWeek = saWeek = w; reload(); };
+  $('#wprev', el).onclick = () => go(addDays(week, -7)); $('#wnext', el).onclick = () => go(addDays(week, 7)); $('#wnow', el).onclick = () => go(weekStart(today()));
+
+  const cellOf = (loc, date, sl) => $(`.cell[data-loc="${loc}"][data-date="${date}"][data-slot="${sl}"]`, el);
+  const mainEl = (c, cls) => [...c.querySelectorAll('.' + cls)].find(x => !x.closest('.part'));
+  const partOf = c => $('.part', c);
+  const lastEnd = c => { const p = partOf(c); return p ? $('.en', p) : mainEl(c, 'en'); };
+  const showTimes = c => { const x = $('.times', c); if (x) x.style.display = ''; };
+  const dupCheck = () => {
+    const entries = [];
+    $$('.cell[data-slot]', el).forEach(c => {
+      const ln = D[c.dataset.loc].loc.name;
+      entries.push({ el: c, date: c.dataset.date, slot: c.dataset.slot, loc: ln, user_id: Number(mainEl(c, 'who').value) || null });
+      const p = partOf(c); if (p) entries.push({ el: p, date: c.dataset.date, slot: c.dataset.slot, loc: ln, user_id: Number($('.who', p).value) || null });
+    });
+    markDayDuplicates(entries, multi ? {} : (data[0].v.elsewhere || {}));
+  };
+  const addPart = (c, p) => {
+    const d = D[c.dataset.loc]; const day = d.v.days.find(x => x.date === c.dataset.date); const sl = c.dataset.slot;
+    const en = mainEl(c, 'en'), stt = mainEl(c, 'st');
+    const s0 = parseHM(stt.value), e0 = parseHM(en.value);
+    let at = p ? p.start : (sl === 's2' ? 1080 : sl === 'rs' ? 1200 : Math.round((s0 + e0) / 2 / 30) * 30);
+    at = Math.max(s0 + 30, Math.min(e0 - 30, at));
+    const pe = p ? p.end : e0;
+    $('.acts', c).insertAdjacentHTML('beforebegin', partHtml(d, day, sl, p && p.user_id ? { user_id: p.user_id, name: p.name } : null, at, pe));
+    en.value = hm(at); showTimes(c);
+    $('.addpart', c).style.display = 'none';
+    dupCheck();
+  };
+  const removePart = c => {
+    const p = partOf(c); if (!p) return;
+    mainEl(c, 'en').value = $('.en', p).value; p.remove();
+    const b = $('.addpart', c); if (b) b.style.display = '';
+    dupCheck();
+  };
+  // події (делегування — працює і для доданих частин)
+  $('#schd', el).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    const c = b.closest('.cell');
+    if (b.classList.contains('tbtn')) { const x = $('.times', c); x.style.display = x.style.display === 'none' ? '' : 'none'; }
+    else if (b.classList.contains('addpart')) addPart(c);
+    else if (b.classList.contains('pdel')) removePart(c);
+    else if (b.dataset.restore) { c.dataset.restore = '1'; b.closest('.rst-l').innerHTML = `↩ ${t('restore_pending')}`; }
+    else if (b.dataset.prestore) { const p = b.closest('.part'); p.dataset.restore = '1'; b.closest('.rst-l').innerHTML = `↩ ${t('restore_pending')}`; }
+    else if (b.dataset.fix) { const [loc, id] = b.dataset.fix.split('|'); fixShiftModal(D[loc].v, Number(id), () => reload(), D[loc].workers); }
+    else if (b.dataset.pal) { const [loc, date] = b.dataset.pal.split('|'); palletModal(date, D[loc].v, () => reload(), D[loc].workers, Number(loc)); }
+  });
+  $$('.cell[data-slot]', el).forEach(c => {
+    const sl = c.dataset.slot;
+    mainEl(c, 'who').addEventListener('change', () => autoFitCell(c, D[c.dataset.loc].v.avail));
+    c.addEventListener('change', e => {
+      const tg = e.target; const p = partOf(c);
+      // кінець першої людини = початок наступної (і навпаки)
+      if (p && tg === mainEl(c, 'en')) $('.st', p).value = tg.value;
+      if (p && tg === $('.st', p)) mainEl(c, 'en').value = tg.value;
+      // передача зміни: кінець 1-ї зміни (останньої людини) = початок 2-ї
+      if (sl === 's1' && tg === lastEnd(c)) { const o = cellOf(c.dataset.loc, c.dataset.date, 's2'); if (o) { mainEl(o, 'st').value = tg.value; showTimes(o); } }
+      if (sl === 's2' && tg === mainEl(c, 'st')) { const o = cellOf(c.dataset.loc, c.dataset.date, 's1'); if (o) { lastEnd(o).value = tg.value; showTimes(o); } }
+      dupCheck();
+    });
+  });
+  dupCheck();
+  const collect = locId => {
+    const out = [];
+    $$(`.cell[data-loc="${locId}"]`, el).forEach(c => {
+      const date = c.dataset.date, sl = c.dataset.slot; const p = partOf(c);
+      const pUser = p ? $('.who', p).value || null : null;
+      const st = mainEl(c, 'st'), en = mainEl(c, 'en');
+      out.push({ restore: c.dataset.restore === '1', date, slot: sl, user_id: mainEl(c, 'who').value || null, start: st ? st.value : null, end: en ? (p && !pUser ? $('.en', p).value : en.value) : null });
+      if (PART_SLOTS.includes(sl)) out.push(p && pUser ? { restore: p.dataset.restore === '1', date, slot: sl + 'x', user_id: pUser, start: $('.st', p).value, end: $('.en', p).value } : { date, slot: sl + 'x', user_id: null });
+    });
+    return out;
+  };
+  const save = async publish => {
+    if ($$('.dup-bad', el).length && !confirm(t('dup_confirm'))) return;
+    const warns = [];
+    for (const d of data) if (d.v.avail) { S.workers = d.workers; warns.push(...availWarnings(d.v.avail, collect(d.loc.id).map(x => ({ ...x, slot: x.slot.replace(/x$/, '') }))).map(w => multi ? `• ${d.loc.name}: ${w.replace(/^• /, '')}` : w)); }
+    await loadWorkers();
+    if (warns.length && !confirm(t('av_warn_confirm') + '\n\n' + warns.join('\n'))) return;
+    const results = []; let ok = true;
+    for (const d of data) {
+      const pub = publish && d.v.status !== 'published';
+      try { await api('PUT', `/api/schedule/${d.loc.id}`, { week, cells: collect(d.loc.id), publish: pub, parts: true }); results.push(`<div class="okbox">✓ ${esc(d.loc.name)}: ${pub ? t('published_ok') : t('saved')}</div>`); }
+      catch (e) { ok = false; results.push(`<div><b>${esc(d.loc.name)}</b>${errBox(e)}</div>`); }
+    }
+    if (ok) { toast(publish ? t('published_ok') : t('saved')); reload(multi ? results.join('') : ''); }
+    else { $('#sch-err', el).innerHTML = results.join(''); $('#sch-err', el).scrollIntoView({ behavior: 'smooth' }); }
+  };
+  $('#save', el).onclick = () => save(false);
+  if ($('#publish', el)) $('#publish', el).onclick = () => { if (confirm(t('publish_q'))) save(true); };
+  $('#addadj', el).onclick = () => adjModal(() => reload());
+  $('#copyprev', el).onclick = async () => {
+    for (const d of data) {
+      const pv = await api('GET', `/api/schedule/${d.loc.id}?week=${addDays(week, -7)}`);
+      pv.days.forEach((pd_, i) => {
+        const date = addDays(week, i);
+        for (const sl of d.slots) {
+          const c = cellOf(d.loc.id, date, sl); if (!c || mainEl(c, 'who').disabled) continue;
+          const src = pd_.cells[sl];
+          mainEl(c, 'who').value = src && src.plan_user_id ? String(src.plan_user_id) : '';
+          if (sl === 'dl') continue;
+          removePart(c);
+          const [ds, de] = DEF(date, sl); const s0 = src && src.plan_start != null ? src.plan_start : ds, e0 = src && src.plan_end != null ? src.plan_end : de;
+          mainEl(c, 'st').value = hm(s0); mainEl(c, 'en').value = hm(e0); $('.times', c).style.display = (s0 !== ds || e0 !== de) ? '' : 'none';
+          const sx = pd_.cells[sl + 'x'];
+          if (sx && sx.plan_user_id) { mainEl(c, 'en').value = hm(sx.plan_end); addPart(c, { user_id: sx.plan_user_id, name: sx.plan_name, start: sx.plan_start, end: sx.plan_end }); }
+        }
+      });
+    }
+    dupCheck(); toast(t('copied_check'));
+  };
+}
+
 // ---------------- ОДНА ЛЮДИНА — ОДИН ЗАПИС НА ДЕНЬ (підсвітка) ----------------
 /**
  * entries: [{el, date, slot, loc, user_id}] — клітинки на екрані; elsewhere: {date: [{user_id, loc, slot}]} — інші локації з сервера.
@@ -1232,13 +1444,14 @@ const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
 /** Перемикач «Ця локація / Усі локації» (адміністратор — завжди; працівник — якщо має кілька локацій). */
 function schedToggle(mode) {
   if (!isAdmin() && S.me.locations.length < 2) return '';
+  return `<div class="seg schtoggle"><button type="button" class="${mode === 'all' ? 'on' : ''}" onclick="schGo('all')">🗂 ${isAdmin() ? t('sched_all_locs_short') : t('sched_my_locs')}</button>${S.me.locations.map(l => `<button type="button" class="${mode === 'single' && l.id === S.loc ? 'on' : ''}" onclick="schGo('single',${l.id})">📍 ${esc(l.name.replace(/\s*\d+[a-zA-Z]?$/, ''))}</button>`).join('')}</div>`;
   return `<div class="seg schtoggle"><a href="#/schedule" class="${mode === 'single' ? 'on' : ''}" onclick="if(saWeek)schWeek=saWeek">📍 ${t('sched_one_loc')}</a><a href="#/scheduleall" class="${mode === 'all' ? 'on' : ''}" onclick="if(schWeek)saWeek=schWeek">🗂 ${isAdmin() ? t('sched_all_locs_short') : t('sched_my_locs')}</a></div>`;
 }
 const SLOT_TIMES = { s1: '6:00–14:30', s2: '14:30–23:00', dl: '', rs: '18–23' };
 let mobDirty = false;
 async function pageScheduleMobile(el, mode) {
   const single = mode === 'single';
-  let week = single ? (schWeek = schWeek || weekStart(today())) : (saWeek = saWeek || weekStart(today()));
+  let week = schWeek = saWeek = (schWeek || saWeek || weekStart(today()));
   const admin = isAdmin();
   const locList = single ? [curLoc()] : S.me.locations;
   const data = await Promise.all(locList.map(async l => {
@@ -1292,7 +1505,7 @@ async function pageScheduleMobile(el, mode) {
       ${admin ? `<p class="small mute">${t('mob_tap_help')}</p>` : ''}<div id="mob-msg">${msg || ''}</div>
       ${data.map(table).join('')}
       ${admin ? `<div style="height:76px"></div><div class="ct-bar"><button id="mcopy" class="sm">⧉ ${t('mob_copy')}</button><button id="msave" class="pri">${t('save')}${data.length > 1 ? ' · ' + data.length : ''}</button>${anyDraft ? `<button id="mpub" class="pri">${t('publish')}</button>` : ''}</div>` : ''}`;
-    const go = w => { if (mobDirty && !confirm(t('unsaved_q'))) return; if (single) schWeek = w; else saWeek = w; pageScheduleMobile(el, mode); };
+    const go = w => { if (mobDirty && !confirm(t('unsaved_q'))) return; schWeek = saWeek = w; pageScheduleMobile(el, mode); };
     $('#mw1', el).onclick = () => go(addDays(week, -7)); $('#mw2', el).onclick = () => go(addDays(week, 7)); $('#mw0', el).onclick = () => go(weekStart(today()));
     if (!admin) return;
     $$('td.ct-edit', el).forEach(td => td.onclick = () => pick(td.dataset.k));

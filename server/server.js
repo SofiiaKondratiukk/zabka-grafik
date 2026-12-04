@@ -228,7 +228,9 @@ app.put('/api/schedule/:loc', wrap(req => {
   const t = req.t;
   const week = L.weekStart(req.body.week);
   const loc = get('SELECT * FROM locations WHERE id=?', locId);
-  const slots = ['s1', 's2', 'dl'].concat(loc.has_restock ? ['rs'] : []);
+  const baseSlots = ['s1', 's2', 'dl'].concat(loc.has_restock ? ['rs'] : []);
+  // parts:true — редактор графіка надсилає й другі частини змін (s1x/s2x/rsx: «з 17:30 інша людина»)
+  const slots = baseSlots.concat(req.body.parts ? baseSlots.filter(s => s !== 'dl').map(s => s + 'x') : []);
   const weekDates = L.dates(week, L.addDays(week, 6));
   const members = new Set(all('SELECT user_id FROM user_locations ul JOIN users u ON u.id=ul.user_id WHERE location_id=? AND u.active=1', locId).map(r => r.user_id));
   const incoming = {};
@@ -236,9 +238,11 @@ app.put('/api/schedule/:loc', wrap(req => {
     if (!weekDates.includes(c.date) || !slots.includes(c.slot)) continue;
     const uid = num(c.user_id);
     if (uid && !members.has(uid)) bad(t('err_not_member', { name: L.userName(uid) }));
-    const def = L.defaults(c.date, c.slot);
+    const isPart = /x$/.test(c.slot);
+    const def = L.defaults(c.date, isPart ? c.slot.slice(0, -1) : c.slot);
     let start = c.slot === 'dl' ? null : (L.parseHM(c.start) ?? def.start);
     let end = c.slot === 'dl' ? null : (L.parseHM(c.end) ?? def.end);
+    if (isPart && uid && !(start < end)) bad(t('err_part_time', { date: c.date, slot: t('slot_' + c.slot.slice(0, -1)) }));
     incoming[c.date + ':' + c.slot] = { location_id: locId, date: c.date, slot: c.slot, user_id: uid, start, end, cancelled: 0, restore: !!c.restore };
   }
   const existing = {};
