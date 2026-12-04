@@ -245,3 +245,20 @@ table.ct td .adj-b{margin:2px 0 0;display:inline-block}
 .split-line.me-x,.split-m.me-x{font-weight:700;color:var(--acc)}
 table.ct td small.split-m{color:var(--blue)}
 table.ct td.ct-mine small.split-m{color:#e8f5e9}
+/* бюджет і закриття місяця — телефон */
+.bg-grid>*{min-width:0}
+.bg-grid .t td.n{white-space:nowrap}
+@media (max-width:760px){
+  .list .item.m-item{flex-wrap:wrap}
+  .list .item.m-item .grow{flex:1 0 100%}
+  .list .item.m-item>button{flex:1 1 auto}
+  .bg-stats th:nth-child(3),.bg-stats td:nth-child(3){display:none}
+  .bg-stats .chg-v{white-space:normal;display:inline-block}
+  .bg-grid .t td,.bg-grid .t th{padding:7px 6px;font-size:14px}
+  .bg-grid .t td.small{display:none}
+  .bg-grid .t td .sm{padding:3px 7px}
+  .bg-h{font-size:15px}
+  .bg-big{font-size:28px}
+  .bg-donut{width:150px;height:150px}.bg-donut div{inset:38px}
+  .bg-bar{flex:0 0 120px}
+}

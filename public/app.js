@@ -613,7 +613,7 @@ async function monthsList(el, loc) {
   const closed = await api('GET', `/api/months?loc=${loc}`);
   const months = []; let m = today().slice(0, 7);
   for (let i = 0; i < 6; i++) { months.push(m); const [y, mo] = m.split('-').map(Number); m = fd(new Date(Date.UTC(y, mo - 2, 1))).slice(0, 7); }
-  el.innerHTML = `<h2>🔒 ${t('nav_months')}${S.me.locations.length > 1 ? ' — ' + esc((S.me.locations.find(l => l.id === loc) || {}).name || '') : ''}</h2><p class="small mute">${t('months_help')}</p><div class="card list">${months.map(mm => { const c = closed.find(x => x.month === mm); return `<div class="item"><div class="grow"><b>${mm}</b> ${c ? `🔒 <span class="small">${t('closed_by')}: ${esc(c.closed_name)} ${lts(c.closed_at)}</span>` : `<span class="small mute">${t('open')}</span>`}</div>
+  el.innerHTML = `<h2>🔒 ${t('nav_months')}${S.me.locations.length > 1 ? ' — ' + esc((S.me.locations.find(l => l.id === loc) || {}).name || '') : ''}</h2><p class="small mute">${t('months_help')}</p><div class="card list">${months.map(mm => { const c = closed.find(x => x.month === mm); return `<div class="item m-item"><div class="grow"><b>${mm}</b> ${c ? `🔒 <span class="small">${t('closed_by')}: ${esc(c.closed_name)} ${lts(c.closed_at)}</span>` : `<span class="small mute">${t('open')}</span>`}</div>
     ${c ? (isOwner() ? `<button class="sm" data-re="${mm}">${t('reopen')}</button>` : '') : `<button class="sm pri" data-cl="${mm}">${t('close_month')}</button>`}</div>`; }).join('')}</div>`;
   try {
     const sums = await api('GET', `/api/budget/summaries?loc=${loc}&months=${months.join(',')}`);
@@ -1860,7 +1860,7 @@ function statsHtml(v) {
   const row = (label, cur, prev, goodUp, bold) => `<tr class="${bold ? 'bold' : ''}"><td>${label}</td><td class="n">${zl(cur)}</td><td class="n mute">${zl(prev)}</td><td class="n">${chgHtml(cur, prev, goodUp)}</td></tr>`;
   return `<div class="card"><h2 style="margin-top:0">📊 ${t('bg_stats', { m: mm(p.month) })}</h2>
     ${p.has ? '' : `<p class="small mute">${t('bg_no_prev')}</p>`}
-    <div class="tbl-wrap"><table class="t"><thead><tr><th></th><th>${mm(v.month)}</th><th>${mm(p.month)}</th><th>${t('bg_change')}</th></tr></thead><tbody>
+    <div class="tbl-wrap"><table class="t bg-stats"><thead><tr><th></th><th>${mm(v.month)}</th><th>${mm(p.month)}</th><th>${t('bg_change')}</th></tr></thead><tbody>
       ${row(t('bg_wages'), v.wages.total, p.wages, false)}
       ${row(t('bg_other_exp'), v.other, p.other, false)}
       ${row(t('bg_expense_total'), v.expense, p.expense, false)}
