@@ -211,6 +211,22 @@ table.ct td .adj-b{margin:2px 0 0;display:inline-block}
 .cell .part.dup-bad select.who{border:2px solid var(--red);background:var(--redbg)}
 .cell .part .dup-msg:empty{display:none}
 .schtoggle{flex-wrap:wrap}
+.bg-rest{text-align:center;background:var(--acc2);border-left:5px solid var(--acc)}
+.bg-rest.neg{border-left-color:var(--red);background:var(--redbg)}
+.bg-big{font-size:34px;font-weight:800;margin:4px 0;color:var(--acc)}
+.bg-rest.neg .bg-big{color:var(--red)}
+.bg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.bg-grid{grid-template-columns:1fr}}
+.bg-h{margin:0 0 6px;padding:4px 10px;border-radius:6px;color:#fff;font-size:16px}
+.bg-h.in{background:#43a047}.bg-h.out{background:#e53935}
+.bg-auto td{background:var(--acc2)}
+.bg-chart{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.bg-donut{width:200px;height:200px;border-radius:50%;position:relative;flex:none}
+.bg-donut div{position:absolute;inset:50px;border-radius:50%;background:var(--card)}
+.bg-legend div{margin:3px 0;font-size:14px}
+.bg-legend span{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.bg-rec{margin-bottom:6px;flex-wrap:wrap}
+.green{color:var(--acc)}
 .badge-n{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:var(--red);color:#fff;font-size:13px;text-align:center;vertical-align:middle}
 .split-line{font-size:12.5px;margin-top:2px;padding:2px 6px;border-left:3px solid var(--blue);background:var(--acc2);border-radius:4px}
 .split-line .sm{padding:0 6px;font-size:11px}

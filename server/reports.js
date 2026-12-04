@@ -396,4 +396,4 @@ function build(type, p) {
   }
   return rep;
 }
-module.exports = { build, aggregate };
+module.exports = { build, aggregate, addMoney };
