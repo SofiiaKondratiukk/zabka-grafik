@@ -416,3 +416,8 @@ nav.subtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:-4p
 nav.subtabs a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:7px 12px;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-3px}
 nav.subtabs a:hover{color:var(--fg)}
 nav.subtabs a.on{color:var(--acc);font-weight:600;border-bottom-color:var(--acc)}
+
+/* ---- завдання і нотатки в одному списку ---- */
+.pill.tn-task{background:#e8f0fe;color:#1a56b8;border-color:#c5d7f7}
+.pill.tn-note{background:#f3f3f3;color:#555;border-color:#ddd}
+.tn-item .row .pill:first-child{flex:none}

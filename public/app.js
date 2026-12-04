@@ -88,11 +88,11 @@ const PAGES = {
    Старі адреси (#/workers, #/notes, #/audit …) працюють як і раніше — відкривають потрібну підвкладку. */
 const NAV_GROUPS = [
   { k: 'schedule', items: ['schedule', 'disposition', 'shiftcards', 'vacation', 'avail'], label: () => t('nav_schedule') },
-  { k: 'tasks', items: ['tasks', 'notes'], label: n => n > 1 ? t('nav_tasks_notes') : null },
+  { k: 'tasks', items: ['tasks', 'notes'], label: () => isAdmin() ? t('nav_tasks_notes') : null },
   { k: 'hours', items: ['hours', 'extratime', 'reports'], label: n => n > 1 ? t('nav_hours_reports') : null },
   { k: 'settings', items: ['settings', 'workers', 'locations', 'audit'], label: () => t('nav_settings') },
 ];
-const pageOk = k => { const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
+const pageOk = k => { if (k === 'notes' && isAdmin()) return false; const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
 const navLabel = k => ({ schedule: t('nav_schedule'), disposition: t('nav_disposition'), shiftcards: t('nav_shiftcards'), vacation: t('nav_vacation'), avail: t('nav_avail'),
   tasks: t('nav_tasks'), notes: t('nav_notes'), hours: t('nav_hours'), extratime: '⏱ ' + t('nav_extratime'), reports: t('nav_reports'),
   settings: t('nav_settings_general'), workers: t('nav_workers'), locations: t('nav_locations'), audit: t('nav_audit') })[k] || k;
@@ -118,6 +118,7 @@ async function route() {
   if (!S.loc) return renderPick();
   let page = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'home';
   if (page === 'scheduleall') { schView = 'all'; page = 'schedule'; }
+  if (page === 'notes' && isAdmin()) page = 'tasks'; // нотатки в адміністратора — у спільному списку із завданнями
   if (page === 'budget') page = 'months'; // «Бюджет» тепер разом із «Закриттям місяця»
   if (page === 'warnings') { sessionStorage.setItem('rqFocus', 'warn'); page = 'requests'; } // «До перевірки» тепер у розділі «Запити»
   const def = PAGES[page];
@@ -1038,18 +1039,26 @@ const TF = { loc: null, from: null, to: null, user: '', status: '' };
 async function pageTasks(el) {
   if (TF.loc === null) TF.loc = String(S.loc);
   if (!TF.from) { TF.from = addDays(today(), -7); TF.to = addDays(today(), 14); }
+  if (!TF.type) TF.type = 'all';
   const qs = `loc=${TF.loc}&from=${TF.from}&to=${TF.to}${TF.user ? '&user=' + TF.user : ''}${TF.status && TF.status !== 'overdue' ? '&status=' + TF.status : ''}${TF.status === 'overdue' ? '&overdue=1' : ''}`;
-  const list = await api('GET', `/api/tasks?${qs}`);
-  const users = await api('GET', '/api/users');
-  el.innerHTML = `<div class="row"><h1 class="grow">${t('nav_tasks')}</h1><button class="pri" id="tnew">+ ${t('tk_new')}</button></div>
-    <div class="card"><div class="row">
-      <select id="fl"><option value="all">${t('all_locations')}</option>${S.me.locations.map(l => `<option value="${l.id}" ${String(l.id) === TF.loc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
-      <input type="date" id="ff" value="${TF.from}"> – <input type="date" id="ft" value="${TF.to}">
-      <select id="fu"><option value="">${t('all_workers')}</option>${users.filter(u => u.active).map(u => `<option value="${u.id}" ${String(u.id) === TF.user ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
-      <select id="fs"><option value="">${t('tk_all_status')}</option>${['pending', 'done', 'failed', 'overdue'].map(s => `<option value="${s}" ${TF.status === s ? 'selected' : ''}>${t('tk_' + s)}</option>`).join('')}</select>
-    </div></div>
-    <div class="card list">${list.map(x => `<div class="item"><div class="grow">
-        <div class="row">${x.overdue ? '<span class="excl" title="' + t('tk_overdue') + '">!</span>' : ''}<b class="grow ${x.overdue ? 'red' : ''}">${esc(x.text)}</b>${tkStatus(x)}</div>
+  const locIds = TF.loc === 'all' ? S.me.locations.map(l => l.id) : [Number(TF.loc)];
+  const [tasks, users, noteLists] = await Promise.all([
+    TF.type === 'note' ? [] : api('GET', `/api/tasks?${qs}`), api('GET', '/api/users'),
+    TF.type === 'task' || TF.status === 'failed' || TF.status === 'overdue' ? [] : Promise.all(locIds.map(id => api('GET', `/api/notes?loc=${id}`).then(l => l.map(n => ({ ...n, location: (S.me.locations.find(x => x.id === id) || {}).name || '' }))).catch(() => [])))]);
+  // нотатки — за тими самими фільтрами (період за датою створення, автор, вирішено/ні)
+  const notes = [].concat(...noteLists).filter(n => {
+    const d = String(n.created_at).slice(0, 10);
+    if (d < TF.from || d > TF.to) return false;
+    if (TF.user && String(n.author_id) !== String(TF.user)) return false;
+    if (TF.status === 'pending' && n.resolved_at) return false;
+    if (TF.status === 'done' && !n.resolved_at) return false;
+    return true;
+  });
+  const items = tasks.map(x => ({ kind: 'task', key: x.date + ' ' + (x.due || '99:99'), x })).concat(notes.map(n => ({ kind: 'note', key: String(n.created_at).slice(0, 16), x: n })))
+    .sort((a, b) => b.key.localeCompare(a.key));
+  const pend = items.filter(i => i.kind === 'task' ? i.x.status === 'pending' : !i.x.resolved_at).length;
+  const taskHtml = x => `<div class="item tn-item"><div class="grow">
+        <div class="row"><span class="pill tn-task">${t('tn_task')}</span>${x.overdue ? '<span class="excl" title="' + t('tk_overdue') + '">!</span>' : ''}<b class="grow ${x.overdue ? 'red' : ''}">${esc(x.text)}</b>${tkStatus(x)}</div>
         <div class="small">${ddmm(x.date)} ${t('dow_' + dow(x.date))} · ${esc(x.location)} · ${esc(x.target_label)}${x.recipients.length && x.target !== 'user' ? ' → ' + x.recipients.map(r => esc(r.name)).join(', ') : ''}${x.due ? ' · ' + t('tk_until', { t: x.due }) : ''}</div>
         ${x.photo_required ? `<div class="small" style="color:var(--blue)">📷 ${t('tk_photo_required_badge')}</div>` : ''}
         ${x.photos.some(p => p.kind === 'admin') ? `<div class="tk-phs">${photoThumbs(x.photos, 'admin')}</div>` : ''}
@@ -1057,17 +1066,40 @@ async function pageTasks(el) {
         ${x.photos.some(p => p.kind === 'proof') ? `<div class="small mute">${t('tk_proof_photos')}:</div><div class="tk-phs">${photoThumbs(x.photos, 'proof')}</div>` : ''}
         ${x.overdue ? `<div class="small red">! ${t('tk_overdue')}</div>` : ''}
         <div class="small mute">${t('tk_created')}: ${esc(x.created_name)}, ${lts(x.created_at)}${x.updated_by ? ` · ${t('tk_edited')}: ${esc(x.updated_name)}, ${lts(x.updated_at)}` : ''}</div></div>
-      ${x.status === 'pending' ? `<div class="row" style="flex-direction:column;gap:4px"><button class="sm" data-edit="${x.id}">✎</button><button class="sm danger" data-del="${x.id}">✕</button></div>` : ''}</div>`).join('') || `<p class="mute">${t('no_data')}</p>`}</div>`;
+      ${x.status === 'pending' ? `<div class="row" style="flex-direction:column;gap:4px"><button class="sm" data-edit="${x.id}">✎</button><button class="sm danger" data-del="${x.id}">✕</button></div>` : ''}</div>`;
+  const noteHtml = n => `<div class="item tn-item"><div class="grow ${n.resolved_at ? 'mute' : ''}">
+        <div class="row"><span class="pill tn-note">${t('tn_note')}</span><b class="grow">${esc(n.text)}</b>${n.resolved_at ? `<span class="pill approved">✓ ${t('resolved')}</span>` : `<span class="pill pending">${t('tn_open')}</span>`}</div>
+        <div class="small">${esc(n.author)} · ${lts(n.created_at)}${TF.loc === 'all' ? ' · ' + esc(n.location) : ''}</div>
+        ${n.resolved_at ? `<div class="small">✓ ${esc(n.resolver)}, ${lts(n.resolved_at)}</div>` : ''}</div>
+      ${!n.resolved_at ? `<button class="sm" data-res="${n.id}">✓ ${t('mark_resolved')}</button>` : ''}</div>`;
+  el.innerHTML = `<div class="row"><h1 class="grow">${t('nav_tasks_notes')}</h1><button id="nnew">+ ${t('tn_new_note')}</button><button class="pri" id="tnew">+ ${t('tk_new')}</button></div>
+    <div class="card"><div class="row">
+      <span class="seg" id="ftype">${['all', 'task', 'note'].map(k => `<button data-k="${k}" class="${TF.type === k ? 'on' : ''}">${t('tn_f_' + k)}</button>`).join('')}</span>
+      <select id="fl"><option value="all">${t('all_locations')}</option>${S.me.locations.map(l => `<option value="${l.id}" ${String(l.id) === TF.loc ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+      <input type="date" id="ff" value="${TF.from}"> – <input type="date" id="ft" value="${TF.to}">
+      <select id="fu"><option value="">${t('all_workers')}</option>${users.filter(u => u.active).map(u => `<option value="${u.id}" ${String(u.id) === TF.user ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select>
+      <select id="fs"><option value="">${t('tk_all_status')}</option>${['pending', 'done', 'failed', 'overdue'].map(s => `<option value="${s}" ${TF.status === s ? 'selected' : ''}>${t('tk_' + s)}</option>`).join('')}</select>
+    </div><p class="small mute" style="margin:8px 0 0">${t('tn_help', { n: pend })}</p></div>
+    <div class="card list">${items.map(i => i.kind === 'task' ? taskHtml(i.x) : noteHtml(i.x)).join('') || `<p class="mute">${t('no_data')}</p>`}</div>`;
   const reload = () => pageTasks(el);
   bindPhotoView(el);
   $('#tnew', el).onclick = () => taskModal(null, reload);
+  $('#nnew', el).onclick = () => {
+    const m = modal(`<h2>${t('tn_new_note')}</h2>
+      <label class="f"><span>${t('c_location')}</span><select id="nl">${S.me.locations.map(l => `<option value="${l.id}" ${l.id === (TF.loc === 'all' ? S.loc : Number(TF.loc)) ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+      <label class="f"><span>${t('note_for_next')}</span><textarea id="nt" maxlength="500" placeholder="${t('note_placeholder')}"></textarea></label><div id="nerr"></div>
+      <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="nok">${t('send')}</button></div>`);
+    $('#nok', m).onclick = async () => { const text = $('#nt', m).value.trim(); if (!text) return; try { await api('POST', '/api/notes', { location_id: Number($('#nl', m).value), text }); closeModal(); toast(t('saved')); reload(); } catch (e) { $('#nerr', m).innerHTML = errBox(e); } };
+  };
+  $$('#ftype button', el).forEach(b => b.onclick = () => { TF.type = b.dataset.k; reload(); });
   $('#fl', el).onchange = e => { TF.loc = e.target.value; reload(); };
   $('#ff', el).onchange = e => { TF.from = e.target.value; reload(); };
   $('#ft', el).onchange = e => { TF.to = e.target.value; reload(); };
   $('#fu', el).onchange = e => { TF.user = e.target.value; reload(); };
   $('#fs', el).onchange = e => { TF.status = e.target.value; reload(); };
-  $$('[data-edit]', el).forEach(btn => btn.onclick = () => { const x = list.find(y => y.id === Number(btn.dataset.edit)); taskModal({ ...x }, reload); });
+  $$('[data-edit]', el).forEach(btn => btn.onclick = () => { const x = tasks.find(y => y.id === Number(btn.dataset.edit)); taskModal({ ...x }, reload); });
   $$('[data-del]', el).forEach(btn => btn.onclick = async () => { if (!confirm(t('delete_q'))) return; try { await api('DELETE', `/api/tasks/${btn.dataset.del}`); reload(); } catch (e) { toast(e.message); } });
+  $$('[data-res]', el).forEach(b => b.onclick = async () => { try { await api('POST', `/api/notes/${b.dataset.res}/resolve`); reload(); } catch (e) { toast(e.message); } });
 }
 
 // ---------------- TELEGRAM-БОТ (адміністратор) ----------------
