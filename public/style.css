@@ -410,3 +410,9 @@ table.ct tr.today td.ct-dup{background:var(--redbg)!important}
   table.dsk tr.today td.day{background:#fff1b8!important;border-radius:10px;box-shadow:none!important}
   table.dsk tr.today td:has(.cell.dup-bad){background:var(--redbg)!important;border-color:var(--red)!important}
 }
+
+/* ---- підвкладки всередині розділу ---- */
+nav.subtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:-4px 0 14px;padding-bottom:2px;border-bottom:1px solid var(--line)}
+nav.subtabs a{white-space:nowrap;text-decoration:none;color:var(--mute);padding:7px 12px;font-size:14px;border-bottom:2px solid transparent;margin-bottom:-3px}
+nav.subtabs a:hover{color:var(--fg)}
+nav.subtabs a.on{color:var(--acc);font-weight:600;border-bottom-color:var(--acc)}

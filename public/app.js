@@ -84,14 +84,34 @@ const PAGES = {
   locations: { fn: pageLocations, owner: true }, months: { fn: pageMonths, admin: true }, audit: { fn: pageAudit, admin: true },
   settings: { fn: pageSettings }, notifications: { fn: pageNotifications },
 };
+/* Вкладки згруповано: зверху — лише головні розділи, а всередині розділу — підвкладки.
+   Старі адреси (#/workers, #/notes, #/audit …) працюють як і раніше — відкривають потрібну підвкладку. */
+const NAV_GROUPS = [
+  { k: 'schedule', items: ['schedule', 'disposition', 'shiftcards', 'vacation', 'avail'], label: () => t('nav_schedule') },
+  { k: 'tasks', items: ['tasks', 'notes'], label: n => n > 1 ? t('nav_tasks_notes') : null },
+  { k: 'hours', items: ['hours', 'extratime', 'reports'], label: n => n > 1 ? t('nav_hours_reports') : null },
+  { k: 'settings', items: ['settings', 'workers', 'locations', 'audit'], label: () => t('nav_settings') },
+];
+const pageOk = k => { const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
+const navLabel = k => ({ schedule: t('nav_schedule'), disposition: t('nav_disposition'), shiftcards: t('nav_shiftcards'), vacation: t('nav_vacation'), avail: t('nav_avail'),
+  tasks: t('nav_tasks'), notes: t('nav_notes'), hours: t('nav_hours'), extratime: '⏱ ' + t('nav_extratime'), reports: t('nav_reports'),
+  settings: t('nav_settings_general'), workers: t('nav_workers'), locations: t('nav_locations'), audit: t('nav_audit') })[k] || k;
+function navGroupOf(page) { return NAV_GROUPS.find(g => g.items.includes(page)); }
 function navHtml(page) {
-  const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], ['notes', t('nav_notes')]];
-  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', '💰 ' + t('nav_months_budget')], ['audit', t('nav_audit')]);
-  if (isOwner()) items.push(['locations', t('nav_locations')]);
+  const grp = k => { const g = NAV_GROUPS.find(x => x.k === k); const vis = g.items.filter(pageOk); if (!vis.length) return null;
+    return [vis[0], g.label(vis.length) || navLabel(vis[0]), g]; };
+  const items = [['home', t('nav_home')], grp('schedule'), ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], grp('tasks'), grp('hours')];
+  if (isAdmin()) items.push(['months', '💰 ' + t('nav_months_budget')]);
+  items.push(grp('settings'));
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
   if (S.me.expired && S.me.expired[S.loc]) items.splice(1, 0, ['expired', '⛔ ' + t('ex_title')]);
-  items.push(['settings', t('nav_settings')]);
-  return items.map(([k, l]) => `<a href="#/${k}" class="${k === page ? 'on' : ''}">${l}</a>`).join('');
+  const cur = navGroupOf(page);
+  return items.filter(Boolean).map(([k, l, g]) => `<a href="#/${k}" class="${(g ? cur === g : k === page) ? 'on' : ''}">${l}</a>`).join('');
+}
+function subTabsHtml(page) {
+  const g = navGroupOf(page); if (!g) return '';
+  const vis = g.items.filter(pageOk); if (vis.length < 2) return '';
+  return `<nav class="subtabs">${vis.map(k => `<a href="#/${k}" class="${k === page ? 'on' : ''}">${navLabel(k)}</a>`).join('')}</nav>`;
 }
 async function route() {
   if (!S.me) return renderLogin();
@@ -110,7 +130,11 @@ async function route() {
   $('#logout').onclick = logout;
   bindLang(route);
   const on = $('nav.tabs a.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
-  try { await PAGES[page].fn($('#main')); } catch (e) { if (e.message !== 'unauthorized') $('#main').innerHTML = errBox(e); }
+  const main = $('#main'); const st = subTabsHtml(page);
+  let target = main;
+  if (st) { main.innerHTML = st + '<div id="subpage"><div class="loading">…</div></div>'; target = $('#subpage'); }
+  try { await PAGES[page].fn(target); } catch (e) { if (e.message !== 'unauthorized') target.innerHTML = errBox(e); }
+  if (target !== main && target.style.maxWidth) main.style.maxWidth = target.style.maxWidth; // широкі сторінки (напр. звіти) — на всю ширину
 }
 window.addEventListener('hashchange', route);
 const refreshMe = async () => { S.me = await api('GET', '/api/me'); };
@@ -1515,7 +1539,7 @@ function markDayDuplicates(entries, elsewhere, msgSel = '.dup-msg') {
 // ---------------- ГРАФІК НА ТЕЛЕФОНІ: КОМПАКТНІ ТАБЛИЦІ + ПЕРЕМИКАЧ ЛОКАЦІЙ ----------------
 const isPhone = () => window.matchMedia('(max-width: 760px)').matches;
 const schEditor = () => { try { return localStorage.getItem('schEditor') || 'compact'; } catch (e) { return 'compact'; } };
-window.setSchEditor = v => { try { localStorage.setItem('schEditor', v); } catch (e) {} pageSchedule($('#main')); };
+window.setSchEditor = v => { try { localStorage.setItem('schEditor', v); } catch (e) {} route(); };
 /** Фото палет на весь екран (з телефону й ноутбука). */
 function palPhotosModal(photos, title) {
   modal(`<h2 style="margin-top:0">${esc(title || t('pal_photos'))}</h2>${photos.map(p => `<p style="margin:0 0 10px"><img src="/api/deliveries/photo/${p.id}" style="width:100%;border-radius:10px" alt=""><br><a href="/api/deliveries/photo/${p.id}" target="_blank" rel="noopener" class="small">${t('report_open_new')} ↗</a></p>`).join('')}<div class="row end"><button onclick="closeModal()">${t('ct_close')}</button></div>`, true);
