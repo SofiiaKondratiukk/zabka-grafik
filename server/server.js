@@ -11,6 +11,14 @@ const exporter = require('./export');
 
 const app = express();
 app.use(express.json({ limit: '12mb' })); // фото до завдань і файли звітів
+// головна сторінка з номером версії у посиланнях на скрипти й стилі — після оновлення браузер одразу бере нову версію, а не стару з кешу
+const BOOT_V = Date.now().toString(36);
+const sendIndex = (req, res) => {
+  const html = require('fs').readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8')
+    .replace(/(href|src)="(style\.css|i18n\.js|app\.js)"/g, `$1="$2?v=${BOOT_V}"`);
+  res.set('Cache-Control', 'no-cache').type('html').send(html);
+};
+app.get(['/', '/index.html'], sendIndex);
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html' }));
 
 // ---------- helpers ----------
