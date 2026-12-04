@@ -359,7 +359,7 @@ async function pageHours(el) {
     <tr class="total"><td colspan="3">${t('total')}</td><td class="n">${hmShort(T.sched)}</td><td class="n">${hmShort(T.extra)}</td><td class="n">${pal(T.pallets)}</td><td class="n">${zl(T.sum)}</td></tr></tbody></table></div>
     <div id="mymoney"></div><p class="small mute">${t('auto_credit_info')}</p>`;
   $('#hm', el).onchange = e => { hoursMonth = e.target.value; pageHours(el); };
-  myMoneyBlock($('#mymoney', el), hoursMonth, T.sum);
+  myMoneyBlock($('#mymoney', el), hoursMonth, T.sum, h);
 }
 
 // ---------------- REQUESTS ----------------
@@ -712,10 +712,23 @@ async function pageNotifications(el) {
 const MK = ['bonus', 'fine', 'shortage', 'advance'];
 const signed = e => e.kind === 'advance' ? zl(e.amount) : (e.kind === 'bonus' ? '+' : '−') + zl(e.amount);
 const moneyCls = e => (e.kind === 'fine' || e.kind === 'shortage') ? 'red' : '';
-async function myMoneyBlock(box, month, earned) {
+async function myMoneyBlock(box, month, earned, h) {
   const m = await api('GET', `/api/my/money?month=${month}`);
   const s = m.sums; const accrued = earned + s.bonus - s.fine - s.shortage; const left = accrued - s.advance;
-  box.innerHTML = `<h2>${t('r_money')}</h2>${m.entries.length ? `<div class="card list">${m.entries.map(e => `<div class="item"><div class="grow"><b class="${moneyCls(e)}">${t('mk_' + e.kind)} ${signed(e)}</b> <span class="mute small">${ddmm(e.date)} · ${esc(e.location)}${e.method ? ' · ' + t('method_' + e.method) : ''}${e.shift ? ' · ' + slotName(e.shift) : ''}</span><br>${esc(e.comment)}<br><span class="small mute">${t('c_entered_by')}: ${esc(e.created_name)}, ${lts(e.created_at)}</span></div></div>`).join('')}</div>` : `<p class="mute">${t('no_data')}</p>`}
+  // розподіл по локаціях: скільки має виплатити кожен адміністратор
+  const by = {};
+  const L_ = n => (by[n] = by[n] || { earned: 0, plus: 0, minus: 0, advance: 0 });
+  if (h) for (const r of h.rows) L_(r.location).earned += r.sum || 0;
+  for (const e of m.entries) { const x = L_(e.location); if (e.kind === 'bonus') x.plus += e.amount; else if (e.kind === 'advance') x.advance += e.amount; else x.minus += e.amount; }
+  const locNames = Object.keys(by).filter(n => n && n !== 'undefined');
+  const adminOf = n => ((h && h.locAdmins || []).find(l => l.location === n) || {}).admin || '';
+  const perLoc = locNames.length > 1 ? `<h2>${t('ml_title')}</h2><p class="small mute" style="margin-top:-4px">${t('ml_help')}</p><div class="ml-grid">
+      ${locNames.map(n => { const x = by[n]; const pm = x.plus - x.minus; const lp = x.earned + pm - x.advance; return `<div class="card ml-card"><div class="ml-head"><b>${esc(n)}</b>${adminOf(n) ? `<span class="small mute">${t('ml_pays', { name: esc(adminOf(n)) })}</span>` : ''}</div>
+        <div class="ml-row"><span>${t('c_earned')}</span><span>${zl(x.earned)}</span></div>
+        ${pm ? `<div class="ml-row"><span>${t('ml_plus_minus')}</span><span>${pm > 0 ? '+' : '−'}${zl(Math.abs(pm))}</span></div>` : ''}
+        ${x.advance ? `<div class="ml-row"><span>${t('advances_received')}</span><span>−${zl(x.advance)}</span></div>` : ''}
+        <div class="ml-row ml-total"><span>${t('left_to_pay')}</span><b class="${lp < 0 ? 'red' : ''}">${zl(lp)}</b></div></div>`; }).join('')}</div>` : '';
+  box.innerHTML = perLoc + `<h2>${t('r_money')}</h2>${m.entries.length ? `<div class="card list">${m.entries.map(e => `<div class="item"><div class="grow"><b class="${moneyCls(e)}">${t('mk_' + e.kind)} ${signed(e)}</b> <span class="mute small">${ddmm(e.date)} · ${esc(e.location)}${e.method ? ' · ' + t('method_' + e.method) : ''}${e.shift ? ' · ' + slotName(e.shift) : ''}</span><br>${esc(e.comment)}<br><span class="small mute">${t('c_entered_by')}: ${esc(e.created_name)}, ${lts(e.created_at)}</span></div></div>`).join('')}</div>` : `<p class="mute">${t('no_data')}</p>`}
     <div class="card"><div class="tbl-wrap" style="border:0"><table class="t"><tbody>
       <tr><td>${t('c_earned')}</td><td class="n">${zl(earned)}</td></tr>
       <tr><td>+ ${t('c_bonus')}</td><td class="n">${zl(s.bonus)}</td></tr><tr><td>− ${t('c_fine')}</td><td class="n">${zl(s.fine)}</td></tr><tr><td>− ${t('c_shortage')}</td><td class="n">${zl(s.shortage)}</td></tr>

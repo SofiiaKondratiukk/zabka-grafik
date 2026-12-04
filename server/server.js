@@ -416,7 +416,9 @@ app.get('/api/my/hours', wrap(req => {
       trainings: (r.trainings || []).map(s => `${L.hm(s.start)}–${L.hm(s.end)}`), special: r.special || null };
   });
   const tot = rows.reduce((a, r) => ({ sched: a.sched + r.sched, extra: a.extra + r.extra, training: a.training + r.training, pallets: a.pallets + r.pallets, sum: a.sum + r.sum }), { sched: 0, extra: 0, training: 0, pallets: 0, sum: 0 });
-  return { month, rows, totals: tot, rate: u.rate, training_rate: u.training_rate };
+  // хто з адміністраторів відповідає за локацію (щоб працівник бачив, скільки кому виплачувати)
+  const locAdmins = all('SELECT name, admin_id FROM locations').map(l => ({ location: l.name, admin: L.userName(l.admin_id) || '' }));
+  return { month, rows, totals: tot, rate: u.rate, training_rate: u.training_rate, locAdmins };
 }));
 
 // ---------- requests ----------
