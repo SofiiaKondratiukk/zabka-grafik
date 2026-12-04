@@ -32,7 +32,7 @@ function aggregate(recs) {
     if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [] });
     const a = by.get(r.user_id);
     a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
-    if (r.special) a.sp.push({ min: r.sched + r.extra, rate: r.special.rate });
+    if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate });
     if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
     a.locs.add(r.location_id);
   }
@@ -144,7 +144,7 @@ const reportsDef = {
         return `${t('slot_' + s.slot)} ${L.hm(s.start)}–${L.hm(s.end)}` + (changed ? ` (${t('plan')}: ${s.plan_user_id !== s.user_id ? L.userName(s.plan_user_id) + ' ' : ''}${L.hm(s.plan_start)}–${L.hm(s.plan_end)}; ${t('src_changed')})` : ` (${t('src_schedule')})`);
       });
       (r.trainings || []).forEach(s => sh.push(`🎓 ${t('kind_training')} ${L.hm(s.start)}–${L.hm(s.end)} (${t('src_schedule')})`));
-      if (r.special) sh.push(`💰 ${t('c_dl_bonus')}: ${r.special.rate} zł/${t('h')}`);
+      if (r.special) sh.push(`💰 ${t('c_dl_bonus')}: ${t('slot_' + r.special.slot)} ${r.special.rate} zł/${t('h')}`);
       const m = L.money(r, u);
       return { date: r.date, dow: t('dow_' + L.dow(r.date)), location: locName(r.location_id), shifts: sh.join('; '), sched: r.sched, extra: r.extra, training: r.training,
         pallets: r.pallets || '', source: [...src, r.delivery ? `${t('c_pallets')}: ${r.delivery.pallets} (${t('confirmed_by')} ${L.userName(r.delivery.confirmed_by)})` : ''].filter(Boolean).join('; '), sum: r2(m.total), _cls: L.dow(r.date) === 6 ? 'sun' : '' };

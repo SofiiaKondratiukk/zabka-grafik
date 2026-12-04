@@ -1915,6 +1915,7 @@ async function rateRulesCard(box) {
   const render = () => {
     box.innerHTML = `<div class="card"><h2 style="margin-top:0">💰 ${t('rr_title')}</h2><p class="small mute">${t('rr_help')}</p>
       ${rules.map((r, i) => `<div class="rr" data-i="${i}"><div class="row"><select class="rl">${locs.map(l => `<option value="${l.id}" ${l.id === r.location_id ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select>
+        <select class="rs">${['s1', 's2', 'rs'].map(s => `<option value="${s}" ${s === (r.slot || 's1') ? 'selected' : ''}>${t('slot_' + s)}</option>`).join('')}</select>
         <label>${t('c_rate')} <input class="rrate" type="number" step="0.1" min="0" value="${r.rate}" style="width:80px"> zł/${t('h')}</label><button class="sm danger rdel">✕</button></div>
         <div class="row small" style="margin-top:4px">${[0, 1, 2, 3, 4, 5, 6].map(d => `<label><input type="checkbox" class="rd" value="${d}" ${r.dows.includes(d) ? 'checked' : ''}> ${t('dow_' + d)}</label>`).join('')}</div>
         <label class="small"><input type="checkbox" class="rp" ${r.pallets ? 'checked' : ''}> ${t('rr_pallets')}</label></div>`).join('') || `<p class="mute small">${t('no_data')}</p>`}
@@ -1923,11 +1924,12 @@ async function rateRulesCard(box) {
       const r = rules[Number(row.dataset.i)];
       $('.rl', row).onchange = e => { r.location_id = Number(e.target.value); };
       $('.rrate', row).oninput = e => { r.rate = e.target.value; };
+      $('.rs', row).onchange = e => { r.slot = e.target.value; };
       $$('.rd', row).forEach(c => c.onchange = () => { r.dows = $$('.rd', row).filter(x => x.checked).map(x => Number(x.value)); });
       $('.rp', row).onchange = e => { r.pallets = e.target.checked; };
       $('.rdel', row).onclick = () => { rules.splice(Number(row.dataset.i), 1); render(); };
     });
-    $('#rradd', box).onclick = () => { rules.push({ location_id: S.loc, dows: [0, 2, 4], rate: 35, pallets: false }); render(); };
+    $('#rradd', box).onclick = () => { rules.push({ location_id: S.loc, dows: [0, 2, 4], slot: 's1', rate: 35, pallets: false }); render(); };
     $('#rrsave', box).onclick = async () => { try { await api('PUT', '/api/rate-rules', { rules }); toast(t('saved')); rules = await api('GET', '/api/rate-rules'); render(); } catch (e) { toast(e.message); } };
   };
   render();

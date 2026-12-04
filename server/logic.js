@@ -154,14 +154,13 @@ function computeRecords(locIds, from, to, userId) {
   }
   require('./training').credit(rec, locIds, from, to, userId, now); // навчання, задане в графіку
   const list = [...recs.values()];
-  require('./raterule').mark(list, locIds, from, to); // ставка за доставку під час зміни (напр. Dietla: 35 zł)
+  require('./raterule').mark(list, locIds); // особлива ставка 1-ї зміни (напр. Dietla пн/ср/пт: 35 zł)
   return list.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function money(rec, user) {
-  const sp = rec.special; // особлива ставка цього дня (доставка під час зміни)
-  const rate = sp ? Math.max(user.rate, sp.rate) : user.rate;
-  const hoursSum = (rec.sched + rec.extra) / 60 * rate + rec.training / 60 * user.training_rate;
+  const sp = rec.special; // особлива ставка за години цієї зміни (напр. Dietla 1-ша зміна пн/ср/пт)
+  const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0);
   const palletSum = rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0; // == sum(120+(p-1)*80)
   return { hoursSum, palletSum, total: hoursSum + palletSum };
 }

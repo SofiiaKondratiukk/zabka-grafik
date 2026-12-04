@@ -1,36 +1,43 @@
 'use strict';
-/* Особлива ставка за доставку під час зміни.
-   Напр. Dietla 68: у пн, ср, пт працівник, який на своїй зміні ще й приймає доставу, отримує 35 zł/год за години цього дня
-   (якщо його звичайна ставка нижча). Палети в такі дні окремо не оплачуються (налаштовується). */
+/* Особлива ставка за зміну в певні дні.
+   Напр. Dietla 68: у пн, ср, пт 1-ша зміна оплачується 35 zł/год (бо людина на зміні ще й приймає доставу).
+   Якщо ж у колонку «Доставки» на цей день вписано ІНШУ людину — 1-ша зміна отримує звичайну ставку (напр. 31,40),
+   а людина на доставці — палети як завжди. Палети людини з особливою ставкою окремо не оплачуються (налаштовується). */
 const { all, get, setting } = require('./db');
 
-function rules() { try { return JSON.parse(setting('rate_rules') || '[]'); } catch (e) { return []; } }
+function norm(r) { return { ...r, slot: ['s1', 's2', 'rs'].includes(r.slot) ? r.slot : 's1' }; }
+function rules() { try { return JSON.parse(setting('rate_rules') || '[]').map(norm); } catch (e) { return []; } }
 function seed() {
   if (setting('rate_rules_seed_v1')) return;
   const loc = get("SELECT id FROM locations WHERE name LIKE 'Dietla%' ORDER BY id LIMIT 1");
   if (!loc) return;
-  if (!rules().length) setting('rate_rules', JSON.stringify([{ location_id: loc.id, dows: [0, 2, 4], rate: 35, pallets: false }]));
+  if (!rules().length) setting('rate_rules', JSON.stringify([{ location_id: loc.id, dows: [0, 2, 4], slot: 's1', rate: 35, pallets: false }]));
   setting('rate_rules_seed_v1', 1);
 }
 
-/** Хто приймав доставу в локації цього дня: підтверджена доставка, інакше — людина в графіку на «Доставки». */
-function deliveryWho(locId, from, to) {
-  const who = {};
-  for (const s of all("SELECT date, user_id FROM shifts WHERE location_id=? AND slot='dl' AND cancelled=0 AND user_id IS NOT NULL AND date BETWEEN ? AND ?", locId, from, to)) who[s.date] = s.user_id;
-  for (const d of all('SELECT date, user_id FROM deliveries WHERE location_id=? AND user_id IS NOT NULL AND date BETWEEN ? AND ?', locId, from, to)) who[d.date] = d.user_id;
-  return who;
+/** Хто на цій зміні (разом із другою частиною) і хто в колонці «Доставки». Особлива ставка діє, якщо доставки немає
+    в графіку або там стоїть хтось із цієї ж зміни. */
+function dayInfo(locId, date, slot) {
+  const on = all('SELECT DISTINCT user_id FROM shifts WHERE location_id=? AND date=? AND cancelled=0 AND user_id IS NOT NULL AND slot IN (?,?)', locId, date, slot, slot + 'x').map(r => r.user_id);
+  const dl = get("SELECT user_id FROM shifts WHERE location_id=? AND date=? AND slot='dl' AND cancelled=0 AND user_id IS NOT NULL", locId, date);
+  const dlUser = dl ? dl.user_id : null;
+  return { on, dlUser, active: !dlUser || on.includes(dlUser) };
 }
 
-/** Позначає записи (людина + день + локація), де діє особлива ставка: rec.special = {rate, pallets}. */
-function mark(recs, locIds, from, to) {
+/** Позначає записи (людина + день + локація): rec.special = {rate, min, pallets}; min — хвилини цієї зміни. */
+function mark(recs, locIds) {
   seed();
   const L = require('./logic');
+  const cache = {};
   for (const r of rules()) {
     if (!locIds.includes(r.location_id) || !(r.rate > 0)) continue;
-    const who = deliveryWho(r.location_id, from, to);
     for (const rec of recs) {
-      if (rec.location_id !== r.location_id || !rec.sched || !(r.dows || []).includes(L.dow(rec.date))) continue;
-      if (who[rec.date] === rec.user_id) rec.special = { rate: Number(r.rate), pallets: !!r.pallets };
+      if (rec.location_id !== r.location_id || !(r.dows || []).includes(L.dow(rec.date))) continue;
+      const min = rec.shifts.filter(s => s.slot === r.slot || s.slot === r.slot + 'x').reduce((a, s) => a + s.end - s.start, 0);
+      if (!min) continue;
+      const k = r.location_id + ':' + rec.date + ':' + r.slot;
+      const info = cache[k] || (cache[k] = dayInfo(r.location_id, rec.date, r.slot));
+      if (info.active) rec.special = { rate: Number(r.rate), min, pallets: !!r.pallets, slot: r.slot };
     }
   }
 }
@@ -38,9 +45,12 @@ function mark(recs, locIds, from, to) {
 /** Для звіту «Доставки»: чи оплачуються палети цієї доставки окремо. */
 function palletsPaid(locId, date, userId) {
   const L = require('./logic');
-  const r = rules().find(x => x.location_id === locId && (x.dows || []).includes(L.dow(date)));
-  if (!r || r.pallets) return true;
-  return !get("SELECT 1 FROM shifts WHERE location_id=? AND date=? AND user_id=? AND cancelled=0 AND slot IN ('s1','s2','rs','s1x','s2x','rsx')", locId, date, userId);
+  for (const r of rules()) {
+    if (r.location_id !== locId || r.pallets || !(r.dows || []).includes(L.dow(date))) continue;
+    const info = dayInfo(locId, date, r.slot);
+    if (info.active && info.on.includes(userId)) return false;
+  }
+  return true;
 }
 
 function register(app, { wrap, bad, forbid }) {
@@ -48,10 +58,10 @@ function register(app, { wrap, bad, forbid }) {
   app.put('/api/rate-rules', wrap(req => {
     const L = require('./logic');
     if (!L.isAdminUser(req.user)) forbid();
-    const list = (req.body.rules || []).map(r => ({ location_id: Number(r.location_id), dows: [...new Set((r.dows || []).map(Number).filter(d => d >= 0 && d <= 6))].sort(), rate: Math.round(Number(String(r.rate).replace(',', '.')) * 100) / 100, pallets: !!r.pallets }))
+    const list = (req.body.rules || []).map(r => norm({ location_id: Number(r.location_id), dows: [...new Set((r.dows || []).map(Number).filter(d => d >= 0 && d <= 6))].sort(), slot: r.slot, rate: Math.round(Number(String(r.rate).replace(',', '.')) * 100) / 100, pallets: !!r.pallets }))
       .filter(r => get('SELECT 1 FROM locations WHERE id=?', r.location_id) && r.dows.length && r.rate > 0);
     setting('rate_rules', JSON.stringify(list)); setting('rate_rules_seed_v1', 1);
-    for (const r of list) L.audit(req.user, r.location_id, 'rate_rule', { rate: r.rate, dows: r.dows.join(','), pallets: r.pallets });
+    for (const r of list) L.audit(req.user, r.location_id, 'rate_rule', { rate: r.rate, dows: r.dows.join(','), slot: r.slot, pallets: r.pallets });
     if (!list.length) L.audit(req.user, null, 'rate_rule', { removed: true });
     return { ok: true };
   }));
