@@ -362,3 +362,51 @@ table.ct td.ct-mine{background:var(--acc)!important;border-color:var(--acc)}
   .ct-bar{max-width:980px}
 }
 table.ct td.ctc > span:first-of-type{overflow-wrap:normal;word-break:keep-all}
+
+/* ---- розширений редактор: як компактний вигляд (білі заокруглені видовжені клітинки, локації одна під одною) ---- */
+@media (min-width:761px){
+  .dsk-box{margin-bottom:24px}
+  table.dsk{border-collapse:separate;border-spacing:5px;background:transparent;width:100%}
+  table.dsk th,table.dsk td{border:0!important;box-shadow:none}
+  table.dsk thead th{background:transparent;padding:2px 10px 5px;border-bottom:2px solid var(--acc)!important;font-size:13px;text-align:left}
+  table.dsk thead th small{display:block;font-weight:400;color:var(--mute);font-size:11px}
+  table.dsk thead th.dh{border-bottom-color:transparent!important;width:96px}
+  table.dsk td{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:12px;padding:8px 10px;vertical-align:top}
+  table.dsk td.day{background:transparent!important;border:0!important;padding:8px 4px;width:96px}
+  table.dsk td.day .dn{display:block;font-weight:600;font-size:15px}
+  table.dsk td.day .d{display:block;font-weight:400;color:var(--mute);font-size:12px}
+  table.dsk td.day .dcard{display:block;margin-top:3px;font-weight:400}
+  table.dsk td.day .today-b{margin-top:3px}
+  table.dsk tr.sun td:not(.day){background:#fffaf0!important}
+  table.dsk tr.sun td.day .dn{color:#a06a00}
+  table.dsk tr.today td{box-shadow:none!important}
+  table.dsk tr.today td.day{box-shadow:inset 3px 0 0 var(--acc)!important;padding-left:9px}
+  table.dsk td:hover{border-color:var(--acc)!important}
+  table.dsk .cell{min-width:0}
+  table.dsk .cell select.who{border:0;background:transparent;font-weight:600;font-size:15px;padding:4px 2px;color:var(--fg)}
+  table.dsk .cell select.who:hover,table.dsk .cell select.who:focus{background:var(--acc2)}
+  table.dsk .cell.empty select.who{color:var(--mute);font-weight:400}
+  table.dsk td:has(.cell.dup-bad){border:2px solid var(--red)!important;background:var(--redbg)!important}
+  table.dsk .cell.dup-bad select.who,table.dsk .part.dup-bad select.who{border:0!important;background:transparent!important;color:var(--red)!important}
+  table.dsk .tm-l{margin:0 0 0 3px}
+  table.dsk .cell .acts{opacity:.35}
+  table.dsk td:hover .cell .acts,table.dsk .cell:focus-within .acts{opacity:1}
+  table.dsk .cell .acts button.sm{background:var(--card);border-radius:14px;padding:2px 9px}
+  table.dsk .cell .part{background:transparent;border-left:0;border-top:1px dashed var(--line);padding:6px 0 0 0;border-radius:0}
+  table.dsk .pl-line{color:var(--mute)}
+  table.dsk .tr-line{background:transparent;padding:0;color:var(--mute)}
+}
+/* ---- жовтим підсвічується сьогоднішній день (а не неділя) ---- */
+table.ct tr.sun td.ctc{background:var(--card)}
+table.ct tr.sun th,table.ct tr.sun th.ct-day{background:transparent;color:inherit}
+table.ct tr.today td.ctc{background:#fff1b8;border-color:#f0c93a}
+table.ct tr.today th.ct-day{background:#fff1b8;border-radius:8px;box-shadow:none;font-weight:700}
+table.ct tr.today td.ct-mine{background:var(--acc)!important}
+table.ct tr.today td.ct-dup{background:var(--redbg)!important}
+@media (min-width:761px){
+  table.dsk tr.sun td:not(.day){background:var(--card)!important}
+  table.dsk tr.sun td.day .dn{color:inherit}
+  table.dsk tr.today td:not(.day){background:#fff1b8!important;border-color:#f0c93a!important}
+  table.dsk tr.today td.day{background:#fff1b8!important;border-radius:10px;box-shadow:none!important}
+  table.dsk tr.today td:has(.cell.dup-bad){background:var(--redbg)!important;border-color:var(--red)!important}
+}

@@ -201,7 +201,7 @@ async function pageSchedule(el) {
         const custom = c && sl !== 'dl' && (c.start !== ds || c.end !== de);
         html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}" data-date="${d.date}" data-slot="${sl}">
           <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${d.closed ? 'disabled' : ''}><option value="">—</option>${v.avail ? workerOptionsByAvail(v.avail, d.date, st, en, c && c.user_id) : S.workers.map(u => `<option value="${u.id}" ${c && c.user_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${c && c.user_id && !S.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
-          ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
+          ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">${t('sch_time_btn')}</button>` : ''}</div>
           ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${d.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${d.closed ? 'disabled' : ''}></div>` : ''}
           ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
@@ -1162,7 +1162,7 @@ function saOptions(workers, avail, date, slot, s, en, selected) {
   if (!avail) return workers.map(u => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
   const groups = { full: [], partial: [], none: [], no: [] };
   for (const u of workers) { const e = (avail[u.id] || {})[date]; groups[avCoverage(e, date, s, en)].push({ u, e }); }
-  const opt = ({ u, e }, g) => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${g === 'full' ? '✅ ' : g === 'partial' ? '🟡 ' : g === 'no' ? '⛔ ' : '▫️ '}${esc(u.name)}${g === 'partial' || g === 'no' ? ' — ' + esc(avDesc(e)) : ''}</option>`;
+  const opt = ({ u, e }, g) => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}${g === 'partial' || g === 'no' ? ' — ' + esc(avDesc(e)) : ''}</option>`;
   return ['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<optgroup label="${t('av_g_' + g)}">${groups[g].map(x => opt(x, g)).join('')}</optgroup>`).join('');
 }
 async function pageScheduleAll(el, keepMsg) {
@@ -1280,7 +1280,7 @@ window.schGo = async (mode, locId) => {
 const PART_SLOTS = ['s1', 's2', 'rs'];
 async function pageScheduleDesk(el, mode, keepMsg) {
   const multi = mode === 'all';
-  el.style.maxWidth = multi ? 'none' : '';
+  el.style.maxWidth = '';
   const week = schWeek = saWeek = (schWeek || saWeek || weekStart(today()));
   const end = addDays(week, 6);
   const locList = multi ? S.me.locations : [curLoc()];
@@ -1296,10 +1296,10 @@ async function pageScheduleDesk(el, mode, keepMsg) {
   const partHtml = (d, day, sl, p, s, e) => {
     const dis = day.closed ? 'disabled' : '';
     return `<div class="part" data-pid="${p && p.id ? p.id : ''}">
-      <div class="row" style="gap:4px;flex-wrap:nowrap"><span class="small" title="${t('part_help')}">✂</span><select class="who" ${dis}>${opts(d, day.date, sl, s, e, p && p.user_id, p && p.name)}</select>${!day.closed ? `<button type="button" class="sm pdel" title="${t('part_remove')}">✕</button>` : ''}</div>
+      <div class="row" style="gap:4px;flex-wrap:nowrap"><select class="who" ${dis}>${opts(d, day.date, sl, s, e, p && p.user_id, p && p.name)}</select>${!day.closed ? `<button type="button" class="sm pdel" title="${t('part_remove')}">✕</button>` : ''}</div>
       <div class="ptimes"><input type="time" class="st" value="${hm(s)}" ${dis}>–<input type="time" class="en" value="${hm(e)}" ${dis}></div>
       ${p && p.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-prestore="1">↩ ${t('restore_shift')}</button></span>` : ''}${p && p.user_id ? adjBadge(d.v.adj, day.date, p.user_id) : ''}${planChg(p)}
-      ${p && p.id && p.user_id && !day.closed && d.v.status === 'published' ? `<div class="acts"><button class="sm" data-fix="${d.loc.id}|${p.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button></div>` : ''}
+      ${p && p.id && p.user_id && !day.closed && d.v.status === 'published' ? `<div class="acts"><button class="sm" data-fix="${d.loc.id}|${p.id}">${t('fact')}</button></div>` : ''}
       <span class="small red dup-msg"></span></div>`;
   };
   const cellHtml = (d, day, sl, first) => {
@@ -1316,42 +1316,36 @@ async function pageScheduleDesk(el, mode, keepMsg) {
       ${sl !== 'dl' && !custom && c && c.user_id ? `<div class="tm-l">${hm(st)}–${hm(en)}</div>` : ''}
       ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${dis}>–<input type="time" class="en" value="${hm(en)}" ${dis}></div>` : ''}
       ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}${planChg(c)}
-      ${sl === 'dl' && day.delivery ? `<span class="small">📦 ${pal(day.delivery.pallets)} ${t('pallets_short')} (${esc(day.delivery.name)})</span>${day.delivery.photos && day.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(day.delivery.photos)}</div>` : (day.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
+      ${sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<div class="small pl-line">${pal(day.delivery.pallets)} ${t('pallets_short')} (${esc(day.delivery.name)})${day.delivery.photos && day.delivery.photos.length ? ` <button type="button" class="ph-l" data-dphd="${d.loc.id}|${date}">📷 ${day.delivery.photos.length}</button>` : ` <span class="red">${t('pal_no_photo')}</span>`}</div>` : ''}
       ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
       ${x ? partHtml(d, day, sl, x, x.start, x.end) : ''}
       ${trLines(day, sl, !day.closed)}
-      <div class="acts">${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button>` : ''}
-        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>✂${multi ? '+' : ' ' + t('part_add')}</button>` : ''}
-        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm" type="button" data-tr="${d.loc.id}|${date}|${sl}" title="${t('tr_add_help')}">🎓${multi ? '' : ' ' + t('tr_short')}</button>` : ''}
-        ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">📦${multi ? '' : ' ' + t('pallets_short')}</button>` : ''}</div>
+      <div class="acts">${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">${t('sch_time_btn')}</button>` : ''}${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}">${t('fact')}</button>` : ''}
+        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>${t('part_add')}</button>` : ''}
+        ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm" type="button" data-tr="${d.loc.id}|${date}|${sl}" title="${t('tr_add_help')}">${t('tr_add_btn')}</button>` : ''}
+        ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">${t('ct_pallets_btn')}</button>` : ''}</div>
     </div></td>`;
   };
-  // заголовок таблиці
+  // таблиці: кожна локація окремо (одна під одною), заокруглені видовжені клітинки — як у компактному вигляді
   const hint = sl => sl === 'dl' ? t('dl_any_day') : sl === 'rs' ? '18:00–23:00' : sl === 's1' ? '06:00/08:00–14:30' : '14:30–23:00';
-  let thead;
-  if (multi) {
-    let h1 = `<th rowspan="2">${t('day')}</th>`, h2 = '';
-    for (const d of data) {
-      h1 += `<th colspan="${d.slots.length}" class="sa-loc">${esc(d.loc.name)} ${d.v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}</th>`;
-      h2 += d.slots.map((sl, i) => `<th class="sl-${sl} ${i === 0 ? 'sa-first' : ''}">${slotName(sl)}</th>`).join('');
+  const tableFor = d => {
+    let rows = '';
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(week, i); const dw = dow(date); const day = d.v.days[i];
+      rows += `<tr class="${dw === 6 ? 'sun' : ''} ${date === today() ? 'today' : ''}"><td class="day" data-l=""><span class="dn">${t('dow_full_' + dw)}</span><span class="d">${ddmm(date)}</span>${date === today() ? `<span class="today-b">${t('sch_today')}</span>` : ''}${day.closed ? `<span class="small mute">${t('sch_closed')}</span>` : ''}<a href="#/shiftcards" class="small dcard" onclick="sessionStorage.setItem('cardDate','${date}');S.loc=${d.loc.id}">${t('sch_card')}</a></td>`;
+      d.slots.forEach(sl => { rows += cellHtml(d, day, sl, false); });
+      rows += '</tr>';
     }
-    thead = `<tr>${h1}</tr><tr>${h2}</tr>`;
-  } else thead = `<tr><th>${t('day')}</th>${data[0].slots.map(s => `<th class="sl-${s}">${slotName(s)}<div class="small mute" style="font-weight:400">${hint(s)}</div></th>`).join('')}</tr>`;
-  let rows = '';
-  for (let i = 0; i < 7; i++) {
-    const date = addDays(week, i); const dw = dow(date);
-    const closed = data.some(d => d.v.days[i].closed);
-    rows += `<tr class="${dw === 6 ? 'sun' : ''} ${dw === 5 ? 'sat' : ''} ${date === today() ? 'today' : ''}"><td class="day" data-l=""><span class="dn">${t('dow_full_' + dw)}</span> <span class="d">${ddmm(date)}</span>${date === today() ? ` <span class="today-b">${t('sch_today')}</span>` : ''}${closed ? ' 🔒' : ''}${!multi ? ` <a href="#/shiftcards" class="small" title="${t('nav_shiftcards')}" onclick="sessionStorage.setItem('cardDate','${date}')">📋</a>` : ''}</td>`;
-    for (const d of data) d.slots.forEach((sl, si) => { rows += cellHtml(d, d.v.days[i], sl, si === 0); });
-    rows += '</tr>';
-  }
+    return `<div class="dsk-box">${multi ? `<div class="ct-title"><b>${esc(d.loc.name)}</b>${d.v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}</div>` : ''}
+      <div class="tbl-wrap"><table class="t sch schc dsk"><thead><tr><th class="dh"></th>${d.slots.map(sl => `<th>${slotName(sl)}<small>${hint(sl)}</small></th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  };
   const anyDraft = data.some(d => d.v.status !== 'published');
   const status1 = !multi ? `<div class="row" style="margin-bottom:6px">${data[0].v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}<span class="small mute">${t('sched_rules_info')}</span></div>` : '';
   el.innerHTML = `<div id="schd"><div class="row" style="justify-content:space-between"><h1>${t('nav_schedule')}${multi ? ' · ' + t('sched_all_locs_short') : ''}: ${ddmm(week)} – ${ddmm(end)}.${end.slice(0, 4)}</h1>
       <div class="row"><button id="wprev">‹</button><button id="wnow">${t('this_week')}</button><button id="wnext">›</button></div></div>
     ${status1}${schedToggle(mode)}<p class="small mute">${t('sched_unified_help')}</p><div id="sch-err">${keepMsg || ''}</div>
     <p class="small"><a href="javascript:void 0" onclick="setSchEditor('compact')">${t('sch_compact_view')}</a></p>
-    <div class="tbl-wrap"><table class="t sch schc ${multi ? 'schall' : ''}"><thead>${thead}</thead><tbody>${rows}</tbody></table></div>
+    ${data.map(tableFor).join('')}
     <div class="row" style="margin-top:12px"><button id="copyprev">${multi ? t('copy_prev_week_all') : t('copy_prev_week')}</button><span class="grow"></span>
       <button id="save" class="${!anyDraft ? 'pri' : ''}">${multi ? t('save_all_locs') : (anyDraft ? t('save_draft') : t('save_published'))}</button>${anyDraft ? `<button id="publish" class="pri">${multi ? t('publish_all_locs') : t('publish')}</button>` : ''}
       <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p></div>`;
@@ -1405,6 +1399,8 @@ async function pageScheduleDesk(el, mode, keepMsg) {
     else if (b.dataset.pal) { const [loc, date] = b.dataset.pal.split('|'); palletModal(date, D[loc].v, () => reload(), D[loc].workers, Number(loc)); }
     else if (b.dataset.tr) { const [loc, date, sl] = b.dataset.tr.split('|'); trainingModal(Number(loc), date, sl, D[loc].workers, () => reload()); }
     else if (b.dataset.trdel) trainingDelete(Number(b.dataset.trdel), () => reload());
+    else if (b.dataset.dphd) { const [loc, date] = b.dataset.dphd.split('|'); const dd = D[loc]; const day = dd.v.days.find(x => x.date === date);
+      palPhotosModal(day.delivery.photos, `${t('pal_photos')} · ${dd.loc.name} · ${t('dow_full_' + dow(date))} ${ddmm(date)} · ${pal(day.delivery.pallets)} ${t('pallets_short')} (${day.delivery.name})`); }
   });
   $$('.cell[data-slot]', el).forEach(c => {
     const sl = c.dataset.slot;
@@ -1492,11 +1488,11 @@ function markDayDuplicates(entries, elsewhere, msgSel = '.dup-msg') {
     const all_ = byDay[e.date + ':' + e.user_id].filter(x => x !== e);
     const okDl = x => x.loc === e.loc && (x.slot === 'dl') !== (e.slot === 'dl'); // зміна + доставка в тій самій локації — нормально
     const others = all_.filter(x => !okDl(x));
-    if (all_.length && !others.length && m) { m.textContent = e.slot === 'dl' ? '👤 ' + t('dl_on_own_shift') : '🚚 ' + t('shift_plus_dl'); m.classList.add('dup-ok'); continue; }
+    if (all_.length && !others.length && m) { m.textContent = e.slot === 'dl' ? t('dl_on_own_shift') : t('shift_plus_dl'); m.classList.add('dup-ok'); continue; }
     if (m) m.classList.remove('dup-ok');
     if (!others.length) continue;
     e.el.classList.add('dup-bad');
-    if (m) m.textContent = '⚠ ' + t('dup_already', { where: others.map(where).join(', ') });
+    if (m) m.textContent = t('dup_already', { where: others.map(where).join(', ') });
   }
   // позначки у списках вибору
   for (const e of entries) {
@@ -1507,7 +1503,7 @@ function markDayDuplicates(entries, elsewhere, msgSel = '.dup-msg') {
       const others = (byDay[e.date + ':' + o.value] || []).filter(x => x !== e && x.el !== e.el && !(x.loc === e.loc && (x.slot === 'dl') !== (e.slot === 'dl')));
       const nm = o.dataset.base.replace(/^(✅|🟡|⛔|▫️) /u, '');
       // вибрана людина — коротко «🔴 Ім'я» (пояснення під клітинкою), інші в списку — з підказкою, де вже записані
-      o.textContent = !others.length ? o.dataset.base : (o.value === sel.value ? `🔴 ${nm}` : `🔴 ${nm} — ${t('dup_already', { where: others.map(where).join(', ') })}`);
+      o.textContent = !others.length ? o.dataset.base : (o.value === sel.value ? nm : `${nm} — ${t('dup_already', { where: others.map(where).join(', ') })}`);
     }
   }
 }
@@ -1910,7 +1906,7 @@ function adminChartHtml(hist, cur) {
 }
 // ---------------- НАВЧАННЯ В ГРАФІКУ ----------------
 function trLines(day, sl, canDel) {
-  return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">🎓 ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
+  return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
 }
 function trainingModal(locId, date, sl, workers, done) {
   const [ds] = DEF(date, sl);
