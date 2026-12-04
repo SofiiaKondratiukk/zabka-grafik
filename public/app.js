@@ -531,7 +531,12 @@ async function pageWorkers(el) {
   api('GET', '/api/users/deleted').then(list => {
     if (!list.length) return;
     $('#udeleted', el).innerHTML = `<details class="card"><summary><b>🗑 ${t('ud_list', { n: list.length })}</b> <span class="small mute">— ${t('ud_list_help')}</span></summary>
-      <div class="list" style="margin-top:8px">${list.map(u => `<div class="item"><div class="grow"><b>${esc(u.name)}</b> <span class="small mute">${esc(u.login)} · ${u.deleted_name ? t('ud_deleted_at', { name: esc(u.deleted_name), at: lts(u.deleted_at) }) : t('ud_was_inactive')}</span></div><button class="sm pri" data-rest="${u.id}">↩ ${t('ud_restore')}</button></div>`).join('')}</div></details>`;
+      <div class="list" style="margin-top:8px">${list.map(u => `<div class="item"><div class="grow"><b>${esc(u.name)}</b> <span class="small mute">${esc(u.login)} · ${u.deleted_name ? t('ud_deleted_at', { name: esc(u.deleted_name), at: lts(u.deleted_at) }) : t('ud_was_inactive')}</span></div><button class="sm pri" data-rest="${u.id}">↩ ${t('ud_restore')}</button><button class="sm danger" data-purge="${u.id}" title="${t('ud_purge_help')}">🗑 ${t('ud_purge')}</button></div>`).join('')}</div></details>`;
+    $$('[data-purge]', el).forEach(btn => btn.onclick = async () => {
+      const u = list.find(x => x.id === Number(btn.dataset.purge));
+      if (!confirm(t('ud_purge_q', { name: u.name }))) return;
+      try { await api('POST', `/api/users/${u.id}/purge`); toast(t('ud_purged', { name: u.name })); pageWorkers(el); } catch (e) { toast(e.message); }
+    });
     $$('[data-rest]', el).forEach(btn => btn.onclick = () => {
       const u = list.find(x => x.id === Number(btn.dataset.rest));
       const m = modal(`<h2>↩ ${t('ud_restore')}: ${esc(u.name)}</h2><p class="small mute">${t('ud_restore_help')}</p>

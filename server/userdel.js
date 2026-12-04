@@ -9,6 +9,7 @@ const cols = all('PRAGMA table_info(users)').map(c => c.name);
 if (!cols.includes('deleted')) db.exec('ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
 if (!cols.includes('deleted_at')) db.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
 if (!cols.includes('deleted_by')) db.exec('ALTER TABLE users ADD COLUMN deleted_by INTEGER');
+if (!cols.includes('purged')) db.exec('ALTER TABLE users ADD COLUMN purged INTEGER NOT NULL DEFAULT 0'); // «видалено назавжди»: зникає й зі списку видалених
 
 /* Статусу «Неактивний» більше немає: хто був неактивний — переходить у «Видалені працівники»
    (не може зайти, зникає зі списку, усі дані лишаються; повернути можна внизу сторінки «Працівники»). Один раз. */
@@ -30,14 +31,14 @@ function register(app, { wrap, bad, forbid, hash, loginKey }) {
   // список видалених — щоб повернути
   app.get('/api/users/deleted', wrap(req => {
     if (!L.isAdminUser(req.user)) forbid();
-    return all('SELECT id, name, login, deleted_at, deleted_by FROM users WHERE deleted=1 ORDER BY deleted_at DESC').map(u => ({ id: u.id, name: u.name, login: origLogin(u), login_free: !taken(origLogin(u), u.id), deleted_at: u.deleted_at, deleted_name: L.userName(u.deleted_by),
+    return all('SELECT id, name, login, deleted_at, deleted_by FROM users WHERE deleted=1 AND purged=0 ORDER BY deleted_at DESC').map(u => ({ id: u.id, name: u.name, login: origLogin(u), login_free: !taken(origLogin(u), u.id), deleted_at: u.deleted_at, deleted_name: L.userName(u.deleted_by),
       locations: all('SELECT location_id FROM user_locations WHERE user_id=?', u.id).map(r => r.location_id) }));
   }));
   // повернути працівника: знову в списку, може зайти з новим паролем; усі старі дані на місці
   app.post('/api/users/:id/restore', wrap(req => {
     if (!L.isAdminUser(req.user)) forbid();
     const uid = Number(req.params.id);
-    const u = get('SELECT * FROM users WHERE id=? AND deleted=1', uid); if (!u) bad('not found');
+    const u = get('SELECT * FROM users WHERE id=? AND deleted=1 AND purged=0', uid); if (!u) bad('not found');
     const login = String(req.body.login || origLogin(u)).trim().replace(/\s+/g, ' ');
     if (!/^[\p{L}\p{N}._\- ]{2,32}$/u.test(login)) bad(req.t('err_login_format'));
     if (taken(login, uid)) bad(req.t('err_login_taken'));
@@ -47,6 +48,19 @@ function register(app, { wrap, bad, forbid, hash, loginKey }) {
       run('UPDATE users SET deleted=0, deleted_at=NULL, deleted_by=NULL, active=1, login=?, pass=? WHERE id=?', login, hash(pw), uid);
       if (locs.length) { run('DELETE FROM user_locations WHERE user_id=?', uid); for (const l of locs) run('INSERT OR IGNORE INTO user_locations(user_id,location_id) VALUES(?,?)', uid, l); }
       L.audit(req.user, null, 'user_restore', { name: u.name, login });
+    });
+    return { ok: true };
+  }));
+  // видалити назавжди: людина зникає й зі списку «Видалені працівники», повернути вже не можна.
+  // Минулі зміни й зарплата лишаються у звітах і закритих місяцях (щоб не змінились уже виплачені суми).
+  app.post('/api/users/:id/purge', wrap(req => {
+    if (!L.isAdminUser(req.user)) forbid();
+    const u = get('SELECT * FROM users WHERE id=? AND deleted=1 AND purged=0', Number(req.params.id)); if (!u) bad('not found');
+    tx(() => {
+      run('UPDATE users SET purged=1, tg_chat_id=NULL, tg_code=NULL WHERE id=?', u.id);
+      run('DELETE FROM user_locations WHERE user_id=?', u.id);
+      run('DELETE FROM sessions WHERE user_id=?', u.id);
+      L.audit(req.user, null, 'user_purge', { name: u.name, login: origLogin(u) });
     });
     return { ok: true };
   }));
