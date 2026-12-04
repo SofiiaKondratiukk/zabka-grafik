@@ -2,13 +2,27 @@
 /* Повне видалення працівника: зникає зі списку «Працівники», не може зайти (логін, пароль, Telegram вимкнено),
    а всі дані — зміни, години, зарплата, премії, звіти — лишаються в програмі під його ім'ям. */
 const crypto = require('crypto');
-const { db, all, get, run, tx } = require('./db');
+const { db, all, get, run, tx, setting } = require('./db');
 const L = require('./logic');
 
 const cols = all('PRAGMA table_info(users)').map(c => c.name);
 if (!cols.includes('deleted')) db.exec('ALTER TABLE users ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0');
 if (!cols.includes('deleted_at')) db.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
 if (!cols.includes('deleted_by')) db.exec('ALTER TABLE users ADD COLUMN deleted_by INTEGER');
+
+/* Статусу «Неактивний» більше немає: хто був неактивний — переходить у «Видалені працівники»
+   (не може зайти, зникає зі списку, усі дані лишаються; повернути можна внизу сторінки «Працівники»). Один раз. */
+if (!setting('inactive_to_deleted_v1')) {
+  tx(() => {
+    for (const u of all('SELECT * FROM users WHERE active=0 AND deleted=0')) {
+      const pass = crypto.randomBytes(16).toString('hex') + ':' + crypto.randomBytes(32).toString('hex');
+      run("UPDATE users SET deleted=1, deleted_at=datetime('now'), login=?, pass=?, tg_chat_id=NULL, tg_code=NULL WHERE id=?", `${u.login}~del${u.id}`, pass, u.id);
+      run('DELETE FROM sessions WHERE user_id=?', u.id);
+      run("UPDATE requests SET status='cancelled' WHERE user_id=? AND status='pending'", u.id);
+    }
+    setting('inactive_to_deleted_v1', 1);
+  });
+}
 
 function register(app, { wrap, bad, forbid, hash, loginKey }) {
   const origLogin = u => String(u.login).replace(/~del\d+$/, '');

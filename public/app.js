@@ -522,16 +522,16 @@ async function pageWorkers(el) {
   const rates = S.me.can_rates;
   const adminLocs = locs.filter(l => l.is_admin);
   el.innerHTML = `<div class="row"><h1 class="grow">${t('nav_workers')}</h1><button class="pri" id="uadd">+ ${t('add_worker')}</button></div>
-    <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('name')}</th><th>${t('login')}</th><th>${t('c_locations')}</th>${rates ? `<th>${t('c_rate')}</th><th>${t('c_trate')}</th>` : ''}<th>Telegram</th><th>${t('status')}</th><th></th></tr></thead><tbody>
-    ${users.map(u => `<tr class="${u.active ? '' : 'mute'}"><td><b>${esc(u.name)}</b>${['admin', 'owner'].includes(u.role) ? ` <span class="pill pub">${t('admin')}</span>` : ''}</td><td>${esc(u.login)}</td><td>${u.locations.map(id => esc((locs.find(l => l.id === id) || {}).name || '#' + id)).join(', ')}</td>
-      ${rates ? `<td class="n">${u.rate != null ? zl(u.rate) : ''}</td><td class="n">${u.training_rate != null ? zl(u.training_rate) : ''}</td>` : ''}<td>${u.tg_linked ? '✓' : '—'}</td><td>${u.active ? t('active') : t('inactive')}</td><td><button class="sm" data-edit="${u.id}">✎</button></td></tr>`).join('')}
+    <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('name')}</th><th>${t('login')}</th><th>${t('c_locations')}</th>${rates ? `<th>${t('c_rate')}</th><th>${t('c_trate')}</th>` : ''}<th>Telegram</th><th></th></tr></thead><tbody>
+    ${users.map(u => `<tr><td><b>${esc(u.name)}</b>${['admin', 'owner'].includes(u.role) ? ` <span class="pill pub">${t('admin')}</span>` : ''}</td><td>${esc(u.login)}</td><td>${u.locations.map(id => esc((locs.find(l => l.id === id) || {}).name || '#' + id)).join(', ')}</td>
+      ${rates ? `<td class="n">${u.rate != null ? zl(u.rate) : ''}</td><td class="n">${u.training_rate != null ? zl(u.training_rate) : ''}</td>` : ''}<td>${u.tg_linked ? '✓' : '—'}</td><td><button class="sm" data-edit="${u.id}">✎</button></td></tr>`).join('')}
     </tbody></table></div><p class="small mute">${t('workers_help')}</p><div id="udeleted"></div><div id="rrbox"></div>`;
   if (isOwner()) rateRulesCard($('#rrbox', el)).catch(() => {});
   // видалені працівники — можна повернути
   api('GET', '/api/users/deleted').then(list => {
     if (!list.length) return;
     $('#udeleted', el).innerHTML = `<details class="card"><summary><b>🗑 ${t('ud_list', { n: list.length })}</b> <span class="small mute">— ${t('ud_list_help')}</span></summary>
-      <div class="list" style="margin-top:8px">${list.map(u => `<div class="item"><div class="grow"><b>${esc(u.name)}</b> <span class="small mute">${esc(u.login)} · ${t('ud_deleted_at', { name: esc(u.deleted_name || ''), at: lts(u.deleted_at) })}</span></div><button class="sm pri" data-rest="${u.id}">↩ ${t('ud_restore')}</button></div>`).join('')}</div></details>`;
+      <div class="list" style="margin-top:8px">${list.map(u => `<div class="item"><div class="grow"><b>${esc(u.name)}</b> <span class="small mute">${esc(u.login)} · ${u.deleted_name ? t('ud_deleted_at', { name: esc(u.deleted_name), at: lts(u.deleted_at) }) : t('ud_was_inactive')}</span></div><button class="sm pri" data-rest="${u.id}">↩ ${t('ud_restore')}</button></div>`).join('')}</div></details>`;
     $$('[data-rest]', el).forEach(btn => btn.onclick = () => {
       const u = list.find(x => x.id === Number(btn.dataset.rest));
       const m = modal(`<h2>↩ ${t('ud_restore')}: ${esc(u.name)}</h2><p class="small mute">${t('ud_restore_help')}</p>
@@ -554,7 +554,6 @@ async function pageWorkers(el) {
       <div class="f"><span class="mute small">${t('c_locations')}</span><br>${adminLocs.map(l => `<label style="margin-right:12px"><input type="checkbox" class="ulc" value="${l.id}" ${u.locations.includes(l.id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('')}</div>
       ${rates ? `<div class="row"><label class="f grow"><span>${t('c_rate')} (zł/${t('h')})</span><input id="ur" type="number" step="0.1" value="${u.rate ?? ''}"></label><label class="f grow"><span>${t('c_trate')} (zł/${t('h')})</span><input id="utr" type="number" step="0.1" value="${u.training_rate ?? ''}"></label></div>` : ''}
       ${isOwner() && u.id !== S.me.user.id ? `<label class="f"><input type="checkbox" id="urole" ${['admin', 'owner'].includes(u.role) ? 'checked' : ''}> ${t('is_admin_role')} <span class="small mute">(${t('is_admin_help')})</span></label>` : ''}
-      ${!isNew ? `<label class="f"><input type="checkbox" id="ua" ${u.active ? 'checked' : ''}> ${t('active')} <span class="small mute">(${t('deactivate_help')})</span></label>` : ''}
       <div id="uerr"></div><div class="row end">${!isNew && u.id !== S.me.user.id ? `<button class="danger" id="udel" style="margin-right:auto">🗑 ${t('ud_delete')}</button>` : ''}<button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="uok">${t('save')}</button></div>`);
     if ($('#udel', b)) $('#udel', b).onclick = async () => {
       if (!confirm(t('ud_confirm', { name: u.name }))) return;
