@@ -86,7 +86,7 @@ const PAGES = {
 };
 function navHtml(page) {
   const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], ['notes', t('nav_notes')]];
-  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['reports', t('nav_reports')], ['budget', '💰 ' + t('nav_budget')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
+  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', '💰 ' + t('nav_months_budget')], ['audit', t('nav_audit')]);
   if (isOwner()) items.push(['locations', t('nav_locations')]);
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
   if (S.me.expired && S.me.expired[S.loc]) items.splice(1, 0, ['expired', '⛔ ' + t('ex_title')]);
@@ -98,6 +98,7 @@ async function route() {
   if (!S.loc) return renderPick();
   let page = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'home';
   if (page === 'scheduleall') { schView = 'all'; page = 'schedule'; }
+  if (page === 'budget') page = 'months'; // «Бюджет» тепер разом із «Закриттям місяця»
   if (page === 'warnings') { sessionStorage.setItem('rqFocus', 'warn'); page = 'requests'; } // «До перевірки» тепер у розділі «Запити»
   const def = PAGES[page];
   if (!def || (def.admin && !isAdmin()) || (def.owner && !isOwner())) page = 'home';
@@ -576,24 +577,31 @@ async function pageLocations(el) {
 }
 
 // ---------------- MONTHS ----------------
+/** Бюджет і закриття місяця — одна вкладка: зверху бюджет локації, знизу закриття місяців цієї ж локації. */
 async function pageMonths(el) {
-  const closed = await api('GET', `/api/months?loc=${S.loc}`);
+  el.innerHTML = '<div id="bgpart"></div><div id="mpart" style="margin-top:18px"></div>';
+  await pageBudget($('#bgpart', el)); // разом із бюджетом малює й закриття для вибраної локації
+  if (!$('#mpart', el).innerHTML) await monthsList($('#mpart', el), S.loc);
+}
+async function monthsList(el, loc) {
+  const closed = await api('GET', `/api/months?loc=${loc}`);
   const months = []; let m = today().slice(0, 7);
   for (let i = 0; i < 6; i++) { months.push(m); const [y, mo] = m.split('-').map(Number); m = fd(new Date(Date.UTC(y, mo - 2, 1))).slice(0, 7); }
-  el.innerHTML = `<h1>${t('nav_months')}</h1><p class="small mute">${t('months_help')}</p><div class="card list">${months.map(mm => { const c = closed.find(x => x.month === mm); return `<div class="item"><div class="grow"><b>${mm}</b> ${c ? `🔒 <span class="small">${t('closed_by')}: ${esc(c.closed_name)} ${lts(c.closed_at)}</span>` : `<span class="small mute">${t('open')}</span>`}</div>
+  el.innerHTML = `<h2>🔒 ${t('nav_months')}${S.me.locations.length > 1 ? ' — ' + esc((S.me.locations.find(l => l.id === loc) || {}).name || '') : ''}</h2><p class="small mute">${t('months_help')}</p><div class="card list">${months.map(mm => { const c = closed.find(x => x.month === mm); return `<div class="item"><div class="grow"><b>${mm}</b> ${c ? `🔒 <span class="small">${t('closed_by')}: ${esc(c.closed_name)} ${lts(c.closed_at)}</span>` : `<span class="small mute">${t('open')}</span>`}</div>
     ${c ? (isOwner() ? `<button class="sm" data-re="${mm}">${t('reopen')}</button>` : '') : `<button class="sm pri" data-cl="${mm}">${t('close_month')}</button>`}</div>`; }).join('')}</div>`;
   try {
-    const sums = await api('GET', `/api/budget/summaries?months=${months.join(',')}`);
+    const sums = await api('GET', `/api/budget/summaries?loc=${loc}&months=${months.join(',')}`);
     for (const s of sums) {
       const item = $(`[data-cl="${s.month}"], [data-re="${s.month}"]`, el); const row = item ? item.closest('.item') : $$('.item', el)[months.indexOf(s.month)];
       if (!row) continue;
-      $('.grow', row).insertAdjacentHTML('beforeend', `<div class="small" style="margin-top:4px">💰 ${t('nav_budget')}: ${t('bg_income')} <b>${zl(s.income)}</b> · ${t('bg_expense')} <b>${zl(s.expense)}</b> (${t('bg_wages')} ${zl(s.wages)}) · ${t('bg_rest_short')} <b class="${s.rest < 0 ? 'red' : 'green'}">${zl(s.rest)}</b> ${s.closed ? '🔒' : ''} <a href="#/budget" onclick="bgMonth='${s.month}'">${t('bg_open')}</a></div>`);
-      if (!s.closed) row.insertAdjacentHTML('beforeend', `<button class="sm" data-clall="${s.month}" title="${t('bg_close_all_help')}">🔒 ${t('bg_close_all')}</button>`);
+      $('.grow', row).insertAdjacentHTML('beforeend', `<div class="small" style="margin-top:4px">💰 ${t('nav_budget')}: ${t('bg_income')} <b>${zl(s.income)}</b> · ${t('bg_expense')} <b>${zl(s.expense)}</b> (${t('bg_wages')} ${zl(s.wages)}) · ${t('bg_rest_short')} <b class="${s.rest < 0 ? 'red' : 'green'}">${zl(s.rest)}</b> ${s.closed ? '🔒' : ''} <a href="#/months" onclick="bgMonth='${s.month}';route();return false">${t('bg_open')}</a></div>`);
+      if (!s.closed) row.insertAdjacentHTML('beforeend', `<button class="sm" data-svb="${s.month}" title="${t('bg_save_help')}">💾 ${t('bg_save')}</button><button class="sm" data-clall="${s.month}" title="${t('bg_close_all_help')}">🔒 ${t('bg_close_all')}</button>`);
     }
-    $$('[data-clall]', el).forEach(b => b.onclick = async () => { if (!confirm(t('bg_close_all_q', { m: b.dataset.clall }))) return; await api('POST', '/api/months/close-all', { month: b.dataset.clall }); toast(t('saved')); pageMonths(el); });
+    $$('[data-clall]', el).forEach(b => b.onclick = async () => { if (!confirm(t('bg_close_all_q', { m: b.dataset.clall }))) return; await api('POST', '/api/months/close-with-budget', { location_id: loc, month: b.dataset.clall }); toast(t('saved')); route(); });
+    $$('[data-svb]', el).forEach(b => b.onclick = async () => { try { await api('POST', '/api/budget/save', { location_id: loc, month: b.dataset.svb }); toast(t('bg_saved_ok')); } catch (e) { toast(e.message); } });
   } catch (e) { /* бюджет недоступний — сторінка працює як раніше */ }
-  $$('[data-cl]', el).forEach(b => b.onclick = async () => { if (!confirm(t('close_month_q', { m: b.dataset.cl }))) return; await api('POST', '/api/months/close', { location_id: S.loc, month: b.dataset.cl }); pageMonths(el); });
-  $$('[data-re]', el).forEach(b => b.onclick = async () => { await api('POST', '/api/months/reopen', { location_id: S.loc, month: b.dataset.re }); pageMonths(el); });
+  $$('[data-cl]', el).forEach(b => b.onclick = async () => { if (!confirm(t('close_month_q', { m: b.dataset.cl }))) return; await api('POST', '/api/months/close', { location_id: loc, month: b.dataset.cl }); route(); });
+  $$('[data-re]', el).forEach(b => b.onclick = async () => { await api('POST', '/api/months/reopen', { location_id: loc, month: b.dataset.re }); route(); });
 }
 
 // ---------------- AUDIT ----------------
@@ -1732,10 +1740,13 @@ async function unsplit(id, done) {
 
 // ---------------- БЮДЖЕТ: ДОХІД АДМІНІСТРАТОРІВ ЗА МІСЯЦЬ ----------------
 const BG_COLORS = ['#1e88e5', '#43a047', '#9e9e9e', '#fbc02d', '#e53935', '#d81b60', '#8e24aa', '#00897b', '#fb8c00', '#5e35b1', '#6d4c41', '#3949ab'];
-let bgMonth = null;
+let bgMonth = null, bgLoc = null;
 async function pageBudget(el) {
   bgMonth = bgMonth || today().slice(0, 7);
-  const [v, hist] = await Promise.all([api('GET', `/api/budget?month=${bgMonth}`), api('GET', '/api/budget/history')]);
+  const locs = await api('GET', '/api/budget/locs');
+  if (!locs.length) { el.innerHTML = `<h1>💰 ${t('nav_months_budget')}</h1><div class="card mute">${t('bg_no_locs')}</div>`; return; }
+  if (!locs.some(l => l.id === bgLoc)) bgLoc = (locs.find(l => l.id === S.loc) || locs[0]).id;
+  const [v, hist] = await Promise.all([api('GET', `/api/budget?loc=${bgLoc}&month=${bgMonth}`), api('GET', `/api/budget/history?loc=${bgLoc}`)]);
   const shift = n => { const [y, m] = bgMonth.split('-').map(Number); return fd(new Date(Date.UTC(y, m - 1 + n, 1))).slice(0, 7); };
   const ro = v.closed;
   const rowsOf = kind => v.entries.filter(e => e.kind === kind).map(e => `<tr><td>${esc(e.category)}${e.recurring_id ? ` <span class="small mute" title="${t('bg_recurring_help')}">↻</span>` : ''}${e.comment ? `<div class="small mute">${esc(e.comment)}</div>` : ''}</td><td class="small mute" style="white-space:nowrap">${ddmm(e.date)}</td><td class="n" style="white-space:nowrap">${zl(e.amount)}</td>
@@ -1745,9 +1756,11 @@ async function pageBudget(el) {
   const cats = Object.entries(v.byCat).filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]);
   let acc = 0; const stops = cats.map(([, a], i) => { const s = acc; acc += a / v.expense * 100; return `${BG_COLORS[i % BG_COLORS.length]} ${s}% ${acc}%`; });
   const catName = c => c === '__wages' ? t('bg_wages') : c;
-  el.innerHTML = `<div class="row" style="justify-content:space-between"><h1>💰 ${t('nav_budget')}</h1>
+  el.innerHTML = `<div class="row" style="justify-content:space-between"><h1>💰 ${t('nav_months_budget')}</h1>
       <div class="row"><button id="bm1">‹</button><input type="month" id="bm" value="${bgMonth}"><button id="bm2">›</button></div></div>
+    ${locs.length > 1 ? `<div class="seg schtoggle" id="bgl">${locs.map(l => `<button type="button" data-l="${l.id}" class="${l.id === bgLoc ? 'on' : ''}">📍 ${esc(l.name)}</button>`).join('')}</div>` : `<p><b>📍 ${esc(v.location)}</b></p>`}
     <p class="small mute">${t('bg_help')}</p>
+    ${v.saved_at && !ro ? `<div class="small mute" style="margin-bottom:6px">💾 ${t('bg_saved_info', { name: esc(v.saved_name || ''), at: lts(v.saved_at), rest: zl(v.saved.rest) })}</div>` : ''}
     ${ro ? `<div class="okbox">🔒 ${t('bg_closed_by', { name: esc(v.closed_name || ''), at: lts(v.closed_at) })}</div>` : ''}
     <div class="card bg-rest ${v.rest < 0 ? 'neg' : ''}"><div class="small">${t('bg_rest')}</div><div class="bg-big">${zl(v.rest)}</div>
       <div class="small">${t('bg_income')} ${zl(v.income)} − ${t('bg_expense')} ${zl(v.expense)}</div></div>
@@ -1757,11 +1770,11 @@ async function pageBudget(el) {
           <tr class="total"><td colspan="2">${t('bg_income_total')}</td><td class="n">${zl(v.income)}</td><td></td></tr></tbody></table></div></div>
       <div class="card"><div class="row"><h2 class="grow bg-h out">${t('bg_expense_title')}</h2>${ro ? '' : `<button class="sm pri" data-add="expense">+ ${t('bg_add_expense')}</button>`}</div>
         <div class="tbl-wrap"><table class="t"><tbody>
-          <tr class="bg-auto"><td>${t('bg_wages')} <span class="pill pub" title="${t('bg_wages_help')}">${ro ? '🔒' : '⟳'} ${t('bg_from_app')}</span> <button class="sm" id="bgw">${t('bg_details')}</button></td><td></td><td class="n">${zl(w.total)}</td><td></td></tr>
+          <tr class="bg-auto"><td>${t('bg_wages')} <span class="small mute">${ddmm(w.from)}–${ddmm(w.to)}</span> <span class="pill pub" title="${t('bg_wages_help')}">${ro ? '🔒' : '⟳'} ${t('bg_from_app')}</span> <button class="sm" id="bgw">${t('bg_details')}</button></td><td></td><td class="n">${zl(w.total)}</td><td></td></tr>
           ${rowsOf('expense')}
           <tr class="total"><td colspan="2">${t('bg_expense_total')}</td><td class="n">${zl(v.expense)}</td><td></td></tr></tbody></table></div>
-        <div id="bgwd" style="display:none"><p class="small mute">${t('bg_wages_help')}</p><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('c_worker')}</th><th>${t('c_locations')}</th><th>${t('c_total_dec')}</th><th>${t('c_accrued')}</th><th>${t('c_advance')}</th></tr></thead><tbody>
-          ${w.people.map(p => `<tr class="${p.skipped ? 'mute' : ''}"><td>${esc(p.name)}${p.skipped ? ` <span class="small">(${t('bg_admin_skipped')})</span>` : ''}</td><td class="small">${esc(p.locations || '')}</td><td class="n">${p.hours != null ? String(p.hours).replace('.', ',') : ''}</td><td class="n">${zl(p.accrued)}</td><td class="n">${p.advance ? zl(p.advance) : ''}</td></tr>`).join('') || `<tr><td colspan="5" class="mute">${t('no_data')}</td></tr>`}
+        <div id="bgwd" style="display:none"><p class="small mute">${t('bg_wages_help')}</p><p class="small"><b>${t('bg_period')}: ${ddmm(w.from)} – ${ddmm(w.to)}</b></p><div class="tbl-wrap"><table class="t"><thead><tr><th>${t('c_worker')}</th><th>${t('c_total_dec')}</th><th>${t('c_accrued')}</th><th>${t('c_advance')}</th></tr></thead><tbody>
+          ${w.people.map(p => `<tr class="${p.skipped ? 'mute' : ''}"><td>${esc(p.name)}${p.skipped ? ` <span class="small">(${t('bg_admin_skipped')})</span>` : ''}</td><td class="n">${p.hours != null ? String(p.hours).replace('.', ',') : ''}</td><td class="n">${zl(p.accrued)}</td><td class="n">${p.advance ? zl(p.advance) : ''}</td></tr>`).join('') || `<tr><td colspan="4" class="mute">${t('no_data')}</td></tr>`}
         </tbody></table></div></div></div>
     </div>
     ${cats.length ? `<div class="card"><h2 style="margin-top:0">${t('bg_chart')}</h2><div class="bg-chart"><div class="bg-donut" style="background:conic-gradient(${stops.join(',')})"><div></div></div>
@@ -1772,7 +1785,7 @@ async function pageBudget(el) {
       <div id="recbox" style="margin-top:8px"></div>
       <label class="f" style="margin-top:8px"><input type="checkbox" id="bginc" ${w.incl ? 'checked' : ''}> ${t('bg_incl_admins')}</label>
       <div class="row"><button id="recadd">+ ${t('bg_add_row')}</button><span class="grow"></span><button class="pri" id="recsave">${t('save')}</button></div></details>
-    <div class="row" style="margin-top:12px"><span class="grow"></span>${ro ? `<button id="bgreopen">${t('reopen')}</button>` : `<button class="pri" id="bgclose">🔒 ${t('bg_close')}</button>`}</div>
+    <div class="row" style="margin-top:12px"><span class="grow"></span>${ro ? `<button id="bgreopen">${t('reopen')}</button>` : `<button id="bgsave" title="${t('bg_save_help')}">💾 ${t('bg_save')}</button><button class="pri" id="bgclose">🔒 ${t('bg_close')}</button>`}</div>
     <p class="small mute">${t('bg_close_help')}</p>`;
   const reload = () => pageBudget(el);
   const goM = m => { bgMonth = m; reload(); };
@@ -1782,8 +1795,11 @@ async function pageBudget(el) {
   $$('[data-add]', el).forEach(b => b.onclick = () => budgetModal(v, { kind: b.dataset.add }, reload));
   $$('[data-ed]', el).forEach(b => b.onclick = () => budgetModal(v, v.entries.find(e => e.id === Number(b.dataset.ed)), reload));
   $$('[data-del]', el).forEach(b => b.onclick = async () => { const e = v.entries.find(x => x.id === Number(b.dataset.del)); if (!confirm(t('bg_del_q', { c: e.category, a: zl(e.amount) }))) return; try { await api('DELETE', `/api/budget/entries/${e.id}`); toast(t('saved')); reload(); } catch (er) { toast(er.message); } });
-  if ($('#bgclose', el)) $('#bgclose', el).onclick = async () => { if (!confirm(t('bg_close_q', { m: bgMonth }))) return; await api('POST', '/api/budget/close', { month: bgMonth }); toast(t('saved')); reload(); };
-  if ($('#bgreopen', el)) $('#bgreopen', el).onclick = async () => { if (!confirm(t('bg_reopen_q'))) return; await api('POST', '/api/budget/reopen', { month: bgMonth }); reload(); };
+  const mp = document.getElementById('mpart'); if (mp && el.id === 'bgpart') await monthsList(mp, bgLoc);
+  $$('#bgl button', el).forEach(b => b.onclick = () => { bgLoc = Number(b.dataset.l); reload(); });
+  if ($('#bgsave', el)) $('#bgsave', el).onclick = async () => { await api('POST', '/api/budget/save', { location_id: bgLoc, month: bgMonth }); toast(t('bg_saved_ok')); reload(); };
+  if ($('#bgclose', el)) $('#bgclose', el).onclick = async () => { if (!confirm(t('bg_close_q', { m: bgMonth }))) return; await api('POST', '/api/months/close-with-budget', { location_id: bgLoc, month: bgMonth }); toast(t('saved')); reload(); };
+  if ($('#bgreopen', el)) $('#bgreopen', el).onclick = async () => { if (!confirm(t('bg_reopen_q'))) return; await api('POST', '/api/budget/reopen', { location_id: bgLoc, month: bgMonth }); reload(); };
   // сталі щомісячні позиції
   let rec = v.recurring.map(r => ({ ...r }));
   const recRender = () => {
@@ -1800,7 +1816,7 @@ async function pageBudget(el) {
   el.insertAdjacentHTML('beforeend', `<datalist id="bgcats-expense">${v.cats.expense.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="bgcats-income">${v.cats.income.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`);
   recRender();
   $('#recadd', el).onclick = () => { rec.push({ kind: 'expense', category: '', amount: '', active: true }); recRender(); };
-  $('#recsave', el).onclick = async () => { try { await api('PUT', '/api/budget/recurring', { items: rec, incl_admins: $('#bginc', el).checked }); toast(t('bg_recurring_saved')); reload(); } catch (e) { toast(e.message); } };
+  $('#recsave', el).onclick = async () => { try { await api('PUT', '/api/budget/recurring', { location_id: bgLoc, items: rec, incl_admins: $('#bginc', el).checked }); toast(t('bg_recurring_saved')); reload(); } catch (e) { toast(e.message); } };
 }
 function budgetModal(v, e, done) {
   const isNew = !e.id; const kind = e.kind || 'expense';
@@ -1814,7 +1830,7 @@ function budgetModal(v, e, done) {
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="bok">${t('save')}</button></div>`);
   $('#bk', b).onchange = x => $('#bc', b).setAttribute('list', 'bgcats-' + x.target.value);
   $('#bok', b).onclick = async () => {
-    const body = { month: v.month, kind: $('#bk', b).value, category: $('#bc', b).value, amount: $('#ba', b).value, date: $('#bd', b).value, comment: $('#bcm', b).value };
+    const body = { location_id: v.location_id, month: v.month, kind: $('#bk', b).value, category: $('#bc', b).value, amount: $('#ba', b).value, date: $('#bd', b).value, comment: $('#bcm', b).value };
     try { await api(isNew ? 'POST' : 'PUT', isNew ? '/api/budget/entries' : `/api/budget/entries/${e.id}`, body); closeModal(); toast(t('saved')); done(); }
     catch (er) { $('#berr', b).innerHTML = errBox(er); }
   };
