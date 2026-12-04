@@ -10,7 +10,32 @@ if (!cols.includes('deleted')) db.exec('ALTER TABLE users ADD COLUMN deleted INT
 if (!cols.includes('deleted_at')) db.exec('ALTER TABLE users ADD COLUMN deleted_at TEXT');
 if (!cols.includes('deleted_by')) db.exec('ALTER TABLE users ADD COLUMN deleted_by INTEGER');
 
-function register(app, { wrap, bad, forbid }) {
+function register(app, { wrap, bad, forbid, hash, loginKey }) {
+  const origLogin = u => String(u.login).replace(/~del\d+$/, '');
+  const taken = (login, exceptId) => all('SELECT id, login FROM users').some(x => x.id !== exceptId && loginKey(x.login) === loginKey(login));
+  // список видалених — щоб повернути
+  app.get('/api/users/deleted', wrap(req => {
+    if (!L.isAdminUser(req.user)) forbid();
+    return all('SELECT id, name, login, deleted_at, deleted_by FROM users WHERE deleted=1 ORDER BY deleted_at DESC').map(u => ({ id: u.id, name: u.name, login: origLogin(u), login_free: !taken(origLogin(u), u.id), deleted_at: u.deleted_at, deleted_name: L.userName(u.deleted_by),
+      locations: all('SELECT location_id FROM user_locations WHERE user_id=?', u.id).map(r => r.location_id) }));
+  }));
+  // повернути працівника: знову в списку, може зайти з новим паролем; усі старі дані на місці
+  app.post('/api/users/:id/restore', wrap(req => {
+    if (!L.isAdminUser(req.user)) forbid();
+    const uid = Number(req.params.id);
+    const u = get('SELECT * FROM users WHERE id=? AND deleted=1', uid); if (!u) bad('not found');
+    const login = String(req.body.login || origLogin(u)).trim().replace(/\s+/g, ' ');
+    if (!/^[\p{L}\p{N}._\- ]{2,32}$/u.test(login)) bad(req.t('err_login_format'));
+    if (taken(login, uid)) bad(req.t('err_login_taken'));
+    const pw = String(req.body.password || ''); if (pw.length < 6) bad(req.t('ud_err_password'));
+    const locs = (req.body.locations || []).map(Number).filter(id => get('SELECT 1 FROM locations WHERE id=?', id));
+    tx(() => {
+      run('UPDATE users SET deleted=0, deleted_at=NULL, deleted_by=NULL, active=1, login=?, pass=? WHERE id=?', login, hash(pw), uid);
+      if (locs.length) { run('DELETE FROM user_locations WHERE user_id=?', uid); for (const l of locs) run('INSERT OR IGNORE INTO user_locations(user_id,location_id) VALUES(?,?)', uid, l); }
+      L.audit(req.user, null, 'user_restore', { name: u.name, login });
+    });
+    return { ok: true };
+  }));
   app.delete('/api/users/:id', wrap(req => {
     if (!L.isAdminUser(req.user)) forbid();
     const uid = Number(req.params.id);

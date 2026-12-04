@@ -678,7 +678,7 @@ require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // н
 require('./przecena').register(app, { wrap, needMember, bad, forbid });
 require('./extra').register(app, { wrap, needAdmin, bad, forbid });
 require('./split').register(app, { wrap, needAdmin, bad });
-require('./userdel').register(app, { wrap, bad, forbid }); // повне видалення працівника (дані лишаються)
+require('./userdel').register(app, { wrap, bad, forbid, hash, loginKey }); // повне видалення працівника (дані лишаються)
 require('./budget').register(app, { wrap, bad, forbid }); // бюджет: дохід адміністраторів, видатки, надходження
 require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js

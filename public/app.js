@@ -525,7 +525,25 @@ async function pageWorkers(el) {
     <div class="tbl-wrap"><table class="t"><thead><tr><th>${t('name')}</th><th>${t('login')}</th><th>${t('c_locations')}</th>${rates ? `<th>${t('c_rate')}</th><th>${t('c_trate')}</th>` : ''}<th>Telegram</th><th>${t('status')}</th><th></th></tr></thead><tbody>
     ${users.map(u => `<tr class="${u.active ? '' : 'mute'}"><td><b>${esc(u.name)}</b>${['admin', 'owner'].includes(u.role) ? ` <span class="pill pub">${t('admin')}</span>` : ''}</td><td>${esc(u.login)}</td><td>${u.locations.map(id => esc((locs.find(l => l.id === id) || {}).name || '#' + id)).join(', ')}</td>
       ${rates ? `<td class="n">${u.rate != null ? zl(u.rate) : ''}</td><td class="n">${u.training_rate != null ? zl(u.training_rate) : ''}</td>` : ''}<td>${u.tg_linked ? '✓' : '—'}</td><td>${u.active ? t('active') : t('inactive')}</td><td><button class="sm" data-edit="${u.id}">✎</button></td></tr>`).join('')}
-    </tbody></table></div><p class="small mute">${t('workers_help')}</p>`;
+    </tbody></table></div><p class="small mute">${t('workers_help')}</p><div id="udeleted"></div>`;
+  // видалені працівники — можна повернути
+  api('GET', '/api/users/deleted').then(list => {
+    if (!list.length) return;
+    $('#udeleted', el).innerHTML = `<details class="card"><summary><b>🗑 ${t('ud_list', { n: list.length })}</b> <span class="small mute">— ${t('ud_list_help')}</span></summary>
+      <div class="list" style="margin-top:8px">${list.map(u => `<div class="item"><div class="grow"><b>${esc(u.name)}</b> <span class="small mute">${esc(u.login)} · ${t('ud_deleted_at', { name: esc(u.deleted_name || ''), at: lts(u.deleted_at) })}</span></div><button class="sm pri" data-rest="${u.id}">↩ ${t('ud_restore')}</button></div>`).join('')}</div></details>`;
+    $$('[data-rest]', el).forEach(btn => btn.onclick = () => {
+      const u = list.find(x => x.id === Number(btn.dataset.rest));
+      const m = modal(`<h2>↩ ${t('ud_restore')}: ${esc(u.name)}</h2><p class="small mute">${t('ud_restore_help')}</p>
+        <label class="f"><span>${t('login')}</span><input id="rl" autocapitalize="none" autocomplete="off" value="${esc(u.login)}">${u.login_free ? '' : `<span class="small red">${t('ud_login_busy')}</span>`}</label>
+        <label class="f"><span>${t('password')}</span><input id="rp" type="text" autocomplete="new-password" placeholder="${t('ud_new_password')}"></label>
+        <div class="f"><span class="mute small">${t('c_locations')}</span><br>${S.me.locations.map(l => `<label style="margin-right:12px"><input type="checkbox" class="rlc" value="${l.id}" ${u.locations.includes(l.id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('')}</div>
+        <div id="rerr2"></div><div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="rok">↩ ${t('ud_restore')}</button></div>`);
+      $('#rok', m).onclick = async () => {
+        try { await api('POST', `/api/users/${u.id}/restore`, { login: $('#rl', m).value, password: $('#rp', m).value, locations: $$('.rlc', m).filter(x => x.checked).map(x => Number(x.value)) }); closeModal(); toast(t('ud_restored', { name: u.name })); await loadWorkers(); pageWorkers(el); }
+        catch (e) { $('#rerr2', m).innerHTML = errBox(e); }
+      };
+    });
+  }).catch(() => {});
   const edit = u => {
     const isNew = !u; u = u || { active: 1, locations: [S.loc], rate: 31.4, training_rate: 20 };
     const b = modal(`<h2>${isNew ? t('add_worker') : esc(u.name)}</h2>
