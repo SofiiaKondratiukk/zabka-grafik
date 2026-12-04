@@ -201,7 +201,7 @@ async function pageSchedule(el) {
         const custom = c && sl !== 'dl' && (c.start !== ds || c.end !== de);
         html += `<td data-l="${lab}" class="${sl === 'dl' && d.delivery_day ? 'dl-day' : ''}"><div class="cell ${c && c.user_id ? '' : 'empty'}" data-date="${d.date}" data-slot="${sl}">
           <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${d.closed ? 'disabled' : ''}><option value="">—</option>${v.avail ? workerOptionsByAvail(v.avail, d.date, st, en, c && c.user_id) : S.workers.map(u => `<option value="${u.id}" ${c && c.user_id === u.id ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}${c && c.user_id && !S.workers.some(u => u.id === c.user_id) ? `<option value="${c.user_id}" selected>${esc(c.name)}</option>` : ''}</select>
-          ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">${t('sch_time_btn')}</button>` : ''}</div>
+          ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱ ${t('sch_time_btn')}</button>` : ''}</div>
           ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${d.closed ? 'disabled' : ''}>–<input type="time" class="en" value="${hm(en)}" ${d.closed ? 'disabled' : ''}></div>` : ''}
           ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(v.adj, d.date, c.user_id) : ''}
           ${c && c.plan_user_id && (c.plan_user_id !== c.user_id || c.plan_start !== c.start || c.plan_end !== c.end) ? `<span class="chg">${t('plan')}: ${esc(c.plan_name)} ${hm(c.plan_start)}–${hm(c.plan_end)}</span>` : ''}
@@ -222,7 +222,7 @@ async function pageSchedule(el) {
   html += `</tbody></table></div>`;
   if (editable) html += `<div class="row" style="margin-top:12px"><button id="copyprev">${t('copy_prev_week')}</button><span class="grow"></span>
      <button id="save" class="${v.status === 'published' ? 'pri' : ''}">${v.status === 'published' ? t('save_published') : t('save_draft')}</button>${v.status !== 'published' ? `<button id="publish" class="pri">${t('publish')}</button>` : ''}
-     <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p>`;
+     <button id="addadj">⏱ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p>`;
   el.innerHTML = html;
   bindWeekNav(el); bindPhotoView(el);
   if (!editable) return;
@@ -1320,7 +1320,7 @@ async function pageScheduleDesk(el, mode, keepMsg) {
       ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
       ${x ? partHtml(d, day, sl, x, x.start, x.end) : ''}
       ${trLines(day, sl, !day.closed)}
-      <div class="acts">${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">${t('sch_time_btn')}</button>` : ''}${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}">${t('fact')}</button>` : ''}
+      <div class="acts">${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱ ${t('sch_time_btn')}</button>` : ''}${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}">${t('fact')}</button>` : ''}
         ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>${t('part_add')}</button>` : ''}
         ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm" type="button" data-tr="${d.loc.id}|${date}|${sl}" title="${t('tr_add_help')}">${t('tr_add_btn')}</button>` : ''}
         ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">${t('ct_pallets_btn')}</button>` : ''}</div>
@@ -1348,7 +1348,7 @@ async function pageScheduleDesk(el, mode, keepMsg) {
     ${data.map(tableFor).join('')}
     <div class="row" style="margin-top:12px"><button id="copyprev">${multi ? t('copy_prev_week_all') : t('copy_prev_week')}</button><span class="grow"></span>
       <button id="save" class="${!anyDraft ? 'pri' : ''}">${multi ? t('save_all_locs') : (anyDraft ? t('save_draft') : t('save_published'))}</button>${anyDraft ? `<button id="publish" class="pri">${multi ? t('publish_all_locs') : t('publish')}</button>` : ''}
-      <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p></div>`;
+      <button id="addadj">⏱ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p></div>`;
   bindPhotoView(el);
   const reload = msg => pageScheduleDesk(el, mode, msg);
   const go = w => { schWeek = saWeek = w; reload(); };
