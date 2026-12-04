@@ -85,8 +85,8 @@ const PAGES = {
   settings: { fn: pageSettings }, notifications: { fn: pageNotifications },
 };
 function navHtml(page) {
-  const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', t('nav_requests')], ['notes', t('nav_notes')]];
-  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['warnings', t('nav_warnings')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
+  const items = [['home', t('nav_home')], ['schedule', t('nav_schedule')], ['avail', t('nav_avail')], ['vacation', t('nav_vacation')], ['hours', t('nav_hours')], ['requests', isAdmin() ? t('nav_requests_admin') : t('nav_requests')], ['notes', t('nav_notes')]];
+  if (isAdmin()) items.push(['extratime', '⏱ ' + t('nav_extratime')], ['tasks', t('nav_tasks')], ['disposition', t('nav_disposition')], ['shiftcards', t('nav_shiftcards')], ['reports', t('nav_reports')], ['workers', t('nav_workers')], ['months', t('nav_months')], ['audit', t('nav_audit')]);
   if (isOwner()) items.push(['locations', t('nav_locations')]);
   if (S.me.reports && S.me.reports[S.loc]) items.splice(1, 0, ['report', '🏷️ ' + esc(S.me.reports[S.loc])]);
   if (S.me.expired && S.me.expired[S.loc]) items.splice(1, 0, ['expired', '⛔ ' + t('ex_title')]);
@@ -98,6 +98,7 @@ async function route() {
   if (!S.loc) return renderPick();
   let page = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'home';
   if (page === 'scheduleall') { schView = 'all'; page = 'schedule'; }
+  if (page === 'warnings') { sessionStorage.setItem('rqFocus', 'warn'); page = 'requests'; } // «До перевірки» тепер у розділі «Запити»
   const def = PAGES[page];
   if (!def || (def.admin && !isAdmin()) || (def.owner && !isOwner())) page = 'home';
   $('#app').innerHTML = `<header class="top"><button class="loc" id="locbtn">📍 ${esc(curLoc().name)}</button><span class="sp"></span>
@@ -332,11 +333,17 @@ async function pageHours(el) {
 
 // ---------------- REQUESTS ----------------
 const statusPill = s => `<span class="pill ${s}">${t('status_' + s)}</span>`;
+let rqView = (() => { try { return localStorage.getItem('rqView'); } catch (e) { return null; } })() || 'all';
 async function pageRequests(el) {
   const admin = isAdmin();
-  let html = `<h1>${t('nav_requests')}</h1>`;
+  let html = `<h1>${admin ? t('nav_requests_admin') : t('nav_requests')}</h1>`;
+  if (admin) {
+    if (rqView !== 'all' && !S.me.locations.some(l => String(l.id) === String(rqView))) rqView = 'all';
+    html += `<div class="seg schtoggle" id="rqloc"><button type="button" data-lv="all" class="${rqView === 'all' ? 'on' : ''}">🗂 ${t('sched_all_locs_short')}</button>${S.me.locations.map(l => `<button type="button" data-lv="${l.id}" class="${String(l.id) === String(rqView) ? 'on' : ''}">📍 ${esc(l.name.replace(/\s*\d+[a-zA-Z]?$/, ''))}</button>`).join('')}</div>
+      <div class="row"><h2 class="grow" id="wtitle">${t('nav_warnings')}</h2></div><p class="small mute" style="margin-top:-6px">${t('warnings_help')}</p><div id="wbox"><div class="loading">…</div></div>`;
+  }
   html += `<div class="card"><h2 style="margin-top:0">${t('new_request')}</h2><div class="typebtns">${['extra', 'swap', 'handover', 'early', 'pallets', 'training'].map(x => `<button data-type="${x}"><b>${t('rq_' + x)}</b><br><span class="small mute">${t('rqh_' + x)}</span></button>`).join('')}</div><div id="rqform"></div></div>`;
-  if (admin) html += `<div class="row"><h2 class="grow">${t('incoming_requests')}</h2><span class="seg" id="rqf"><button data-s="pending" class="on">${t('status_pending')}</button><button data-s="">${t('all')}</button></span></div><div id="inbox"></div>`;
+  if (admin) { const inbox = `<div class="row"><h2 class="grow">${t('incoming_requests')}</h2><span class="seg" id="rqf"><button data-s="pending" class="on">${t('status_pending')}</button><button data-s="">${t('all')}</button></span></div><div id="inbox"></div>`; const i = html.indexOf('<div class="card"><h2 style="margin-top:0">'); html = html.slice(0, i) + inbox + html.slice(i); }
   html += `<h2>${t('my_requests')}</h2><div id="mine"></div>`;
   el.innerHTML = html;
   $$('.typebtns button', el).forEach(b => b.onclick = () => { $$('.typebtns button', el).forEach(x => x.classList.toggle('on', x === b)); requestForm($('#rqform', el), b.dataset.type, () => pageRequests(el)); });
@@ -348,11 +355,11 @@ async function pageRequests(el) {
   $$('[data-cancel]', el).forEach(b => b.onclick = async () => { await api('POST', `/api/requests/${b.dataset.cancel}/cancel`); pageRequests(el); });
   if (admin) {
     const load = async status => {
-      const list = await api('GET', `/api/requests?loc=${S.loc}${status ? '&status=' + status : ''}`);
+      const list = await api('GET', `/api/requests?loc=${rqView}${status ? '&status=' + status : ''}`);
       const box = $('#inbox', el);
       box.innerHTML = list.length ? `<div class="card list">${list.map(r => {
         const old = r.status === 'pending' && (Date.now() - new Date(r.created_at.replace(' ', 'T') + 'Z').getTime()) > 864e5;
-        return `<div class="item" data-id="${r.id}"><div class="grow">${old ? '<span class="excl">!</span>' : ''}<b>${esc(r.user_name)}</b> — ${t('rq_' + r.type)} ${statusPill(r.status)} <span class="mute small">#${r.id} · ${lts(r.created_at)}</span><br>${esc(r.desc)}${r.comment ? `<br>💬 ${esc(r.comment)}` : ''}
+        return `<div class="item" data-id="${r.id}"><div class="grow">${old ? '<span class="excl">!</span>' : ''}<b>${esc(r.user_name)}</b> — ${t('rq_' + r.type)} ${statusPill(r.status)} <span class="mute small">#${r.id} · ${rqView === 'all' ? esc(r.location) + ' · ' : ''}${lts(r.created_at)}</span><br>${esc(r.desc)}${r.comment ? `<br>💬 ${esc(r.comment)}` : ''}
         ${r.status === 'pending' ? `<div class="row" style="margin-top:6px"><input class="dc grow" placeholder="${t('decision_comment_opt')}"><button class="pri sm" data-ok="${r.id}">✓ ${t('approve')}</button><button class="danger sm" data-no="${r.id}">✕ ${t('reject')}</button></div><div class="derr"></div>` : `<br><span class="small mute">${esc(r.decided_name)} ${lts(r.decided_at)} ${esc(r.decision_comment || '')}</span>`}</div></div>`;
       }).join('')}</div>` : `<p class="mute">${t('no_requests')}</p>`;
       $$('[data-ok],[data-no]', box).forEach(b => b.onclick = async () => {
@@ -363,6 +370,16 @@ async function pageRequests(el) {
     };
     $$('#rqf button', el).forEach(b => b.onclick = () => { $$('#rqf button', el).forEach(x => x.classList.toggle('on', x === b)); load(b.dataset.s); });
     load('pending');
+    // «До перевірки» (попередження) — у цьому ж розділі
+    const loadWarn = async () => {
+      const list = await api('GET', `/api/warnings?loc=${rqView}`);
+      $('#wtitle', el).innerHTML = `${t('nav_warnings')} ${list.length ? `<span class="badge-n">${list.length}</span>` : ''}`;
+      $('#wbox', el).innerHTML = `<div class="card list">${list.map(w => `<div class="item"><span class="excl">!</span><div class="grow red"><b>${ddmm(w.date)} ${t('dow_' + dow(w.date))}</b> ${rqView === 'all' ? '· ' + esc(w.location) : ''} — ${esc(w.text)}</div><button class="sm" data-ack="${esc(w.key)}">✓ ${t('checked_ok')}</button></div>`).join('') || `<div class="okbox">✓ ${t('no_warnings')}</div>`}</div>`;
+      $$('[data-ack]', $('#wbox', el)).forEach(b => b.onclick = async () => { await api('POST', '/api/warnings/ack', { key: b.dataset.ack }); loadWarn(); });
+    };
+    loadWarn();
+    $$('#rqloc button', el).forEach(b => b.onclick = () => { rqView = b.dataset.lv; try { localStorage.setItem('rqView', rqView); } catch (e) { /* ignore */ } pageRequests(el); });
+    if (sessionStorage.getItem('rqFocus') === 'warn') { sessionStorage.removeItem('rqFocus'); $('#wtitle', el).scrollIntoView(); }
   }
 }
 async function requestForm(box, type, done) {

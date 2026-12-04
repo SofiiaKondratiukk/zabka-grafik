@@ -211,6 +211,7 @@ table.ct td .adj-b{margin:2px 0 0;display:inline-block}
 .cell .part.dup-bad select.who{border:2px solid var(--red);background:var(--redbg)}
 .cell .part .dup-msg:empty{display:none}
 .schtoggle{flex-wrap:wrap}
+.badge-n{display:inline-block;min-width:22px;padding:1px 7px;border-radius:11px;background:var(--red);color:#fff;font-size:13px;text-align:center;vertical-align:middle}
 .split-line{font-size:12.5px;margin-top:2px;padding:2px 6px;border-left:3px solid var(--blue);background:var(--acc2);border-radius:4px}
 .split-line .sm{padding:0 6px;font-size:11px}
 .split-line.me-x,.split-m.me-x{font-weight:700;color:var(--acc)}

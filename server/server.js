@@ -437,7 +437,10 @@ app.get('/api/requests', wrap(req => {
   const locId = Number(req.query.loc);
   let rows;
   const cond = req.query.status ? " AND status='" + (req.query.status === 'pending' ? 'pending' : req.query.status === 'approved' ? 'approved' : 'rejected') + "'" : '';
-  if (req.query.mine || !L.isAdmin(req.user, locId)) rows = all(`SELECT * FROM requests WHERE user_id=?${cond} ORDER BY id DESC LIMIT 200`, req.user.id);
+  if (!req.query.mine && req.query.loc === 'all' && L.isAdminUser(req.user)) {
+    const ids = L.adminLocIds(req.user).map(Number).filter(Boolean);
+    rows = ids.length ? all(`SELECT * FROM requests WHERE location_id IN (${ids.join(',')})${cond} ORDER BY status='pending' DESC, id DESC LIMIT 300`) : [];
+  } else if (req.query.mine || !L.isAdmin(req.user, locId)) rows = all(`SELECT * FROM requests WHERE user_id=?${cond} ORDER BY id DESC LIMIT 200`, req.user.id);
   else rows = all(`SELECT * FROM requests WHERE location_id=?${cond} ORDER BY status='pending' DESC, id DESC LIMIT 300`, locId);
   return rows.map(r => ({ ...r, data: JSON.parse(r.data || '{}'), user_name: L.userName(r.user_id), decided_name: L.userName(r.decided_by), location: locName(r.location_id), desc: describeRequest(r, req.t) }));
 }));
