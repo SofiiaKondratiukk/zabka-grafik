@@ -536,7 +536,15 @@ async function pageWorkers(el) {
       ${rates ? `<div class="row"><label class="f grow"><span>${t('c_rate')} (zł/${t('h')})</span><input id="ur" type="number" step="0.1" value="${u.rate ?? ''}"></label><label class="f grow"><span>${t('c_trate')} (zł/${t('h')})</span><input id="utr" type="number" step="0.1" value="${u.training_rate ?? ''}"></label></div>` : ''}
       ${isOwner() && u.id !== S.me.user.id ? `<label class="f"><input type="checkbox" id="urole" ${['admin', 'owner'].includes(u.role) ? 'checked' : ''}> ${t('is_admin_role')} <span class="small mute">(${t('is_admin_help')})</span></label>` : ''}
       ${!isNew ? `<label class="f"><input type="checkbox" id="ua" ${u.active ? 'checked' : ''}> ${t('active')} <span class="small mute">(${t('deactivate_help')})</span></label>` : ''}
-      <div id="uerr"></div><div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="uok">${t('save')}</button></div>`);
+      <div id="uerr"></div><div class="row end">${!isNew && u.id !== S.me.user.id ? `<button class="danger" id="udel" style="margin-right:auto">🗑 ${t('ud_delete')}</button>` : ''}<button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="uok">${t('save')}</button></div>`);
+    if ($('#udel', b)) $('#udel', b).onclick = async () => {
+      if (!confirm(t('ud_confirm', { name: u.name }))) return;
+      try {
+        const r = await api('DELETE', `/api/users/${u.id}`); closeModal(); await loadWorkers(); pageWorkers(el);
+        if (r.future && r.future.length) alert(t('ud_future', { name: u.name, n: r.future.length }) + '\n\n' + r.future.slice(0, 15).map(s => `• ${ddmm(s.date)} ${t('dow_' + dow(s.date))} · ${s.loc} · ${slotName(s.slot)}`).join('\n'));
+        else toast(t('ud_done', { name: u.name }));
+      } catch (e) { $('#uerr', b).innerHTML = errBox(e); }
+    };
     $('#uok', b).onclick = async () => {
       const body = { name: $('#un', b).value, password: $('#up', b).value || undefined, locations: $$('.ulc', b).filter(x => x.checked).map(x => Number(x.value)) };
       if (rates) { body.rate = Number($('#ur', b).value); body.training_rate = Number($('#utr', b).value); }

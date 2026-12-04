@@ -121,8 +121,8 @@ app.get('/api/users', wrap(req => {
   if (!admLocs.length) forbid();
   const rates = L.canRates(req.user);
   let users;
-  if (L.isAdminUser(req.user)) users = all('SELECT * FROM users ORDER BY active DESC, name');
-  else users = all(`SELECT DISTINCT u.* FROM users u JOIN user_locations ul ON ul.user_id=u.id WHERE ul.location_id IN (${admLocs.join(',')}) ORDER BY u.active DESC, u.name`);
+  if (L.isAdminUser(req.user)) users = all('SELECT * FROM users WHERE deleted=0 ORDER BY active DESC, name'); // видалених не показуємо
+  else users = all(`SELECT DISTINCT u.* FROM users u JOIN user_locations ul ON ul.user_id=u.id WHERE u.deleted=0 AND ul.location_id IN (${admLocs.join(',')}) ORDER BY u.active DESC, u.name`);
   return users.map(u => {
     const s = safeUser(u);
     if (!rates && u.id !== req.user.id) { delete s.rate; delete s.training_rate; }
@@ -678,6 +678,7 @@ require('./reportembed').register(app, { wrap, needMember, bad, forbid }); // н
 require('./przecena').register(app, { wrap, needMember, bad, forbid });
 require('./extra').register(app, { wrap, needAdmin, bad, forbid });
 require('./split').register(app, { wrap, needAdmin, bad });
+require('./userdel').register(app, { wrap, bad, forbid }); // повне видалення працівника (дані лишаються)
 require('./budget').register(app, { wrap, bad, forbid }); // бюджет: дохід адміністраторів, видатки, надходження
 require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js
