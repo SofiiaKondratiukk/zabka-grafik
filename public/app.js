@@ -1570,7 +1570,7 @@ async function pageScheduleMobile(el, mode) {
         const empty = admin && d.v.status === 'published' && sl !== 'dl' && day.date >= today() && !c.user_id;
         const mine = c.user_id === S.me.user.id;
         const phs = sl === 'dl' && day.delivery && day.delivery.photos ? day.delivery.photos : [];
-        const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>${pal(day.delivery.pallets)} ${t('pallets_short')}</small>${phs.length ? `<button type="button" class="ph-l" data-phd="${d.loc.id}|${day.date}">${t('ct_photo')} ${phs.length}</button>` : (admin ? `<small class="red">${t('pal_no_photo')}</small>` : '')}` : '';
+        const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>${pal(day.delivery.pallets)} ${t('pallets_short')}</small>${phs.length ? `<button type="button" class="ph-l" data-phd="${d.loc.id}|${day.date}" title="${t('pal_photos')}">📷 ${phs.length}</button>` : (admin ? `<small class="red">${t('pal_no_photo')}</small>` : '')}` : '';
         h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} ${hm(x.start)}–${hm(x.end)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}</td>`;
       });
       h += '</tr>';
@@ -1619,7 +1619,7 @@ async function pageScheduleMobile(el, mode) {
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">${t('fact')}</button>` : ''}
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
-      ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">${t('ct_pallets_btn')}</button>${day.delivery && day.delivery.photos && day.delivery.photos.length ? `<button class="sm" id="pkph">${t('ct_photo')} ${day.delivery.photos.length}</button>` : ''}` : ''}
+      ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">${t('ct_pallets_btn')}</button>${day.delivery && day.delivery.photos && day.delivery.photos.length ? `<button class="sm" id="pkph">📷 ${t('ct_photo')} ${day.delivery.photos.length}</button>` : ''}` : ''}
       ${sl !== 'dl' && !day.closed && !mobDirty ? `<button class="sm" id="pktr">${t('tr_add_btn')}</button>` : ''}</div>
       ${sl !== 'dl' ? trLines(day, sl, !day.closed && !mobDirty) : ''}`);
     const apply = (uid, fit) => {

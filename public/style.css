@@ -329,3 +329,36 @@ table.ct td.ct-mine small.split-m{color:#e8f5e9}
 table.ct td.ctc > span:first-of-type{font-weight:600}
 .ph-l{display:block;margin-top:2px;padding:1px 6px;font-size:11px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--acc);cursor:pointer}
 small.tr-m{color:var(--mute)}
+
+/* ---- компактний графік: заокруглені видовжені клітинки ---- */
+table.ct{border-collapse:separate;border-spacing:4px;background:transparent;border-radius:0}
+table.ct th,table.ct td{border:0}
+table.ct thead th{background:transparent;padding:2px 8px 4px;border-bottom:2px solid var(--acc)}
+table.ct th.ct-day{background:transparent;padding:6px 4px}
+table.ct td.ctc{height:auto;min-height:0;padding:7px 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04)}
+table.ct td.ct-edit:hover{border-color:var(--acc);background:var(--acc2)}
+table.ct tr.sun td.ctc{background:#fffaf0}
+table.ct tr.sun th.ct-day{background:transparent;color:#a06a00}
+table.ct tr.today th.ct-day{box-shadow:inset 3px 0 0 var(--acc);border-radius:2px}
+table.ct td.ct-empty{background:var(--redbg);border-color:#f3b4b4}
+table.ct td.ct-dup{background:var(--redbg)!important;border:2px solid var(--red);box-shadow:none}
+table.ct td.ct-mine{background:var(--acc)!important;border-color:var(--acc)}
+.ph-l{display:inline-block;margin:3px 0 0;padding:1px 8px;border-radius:12px;font-size:11.5px}
+@media (min-width:761px){
+  table.ct td.ctc{padding:8px 12px}
+  table.ct td.ctc small{display:inline;margin-left:6px}
+  table.ct td.ctc small.split-m,table.ct td.ctc small.tr-m{display:block;margin-left:0}
+  table.ct td.ctc .ph-l{margin-left:6px;margin-top:0}
+}
+@media (max-width:760px){table.ct{border-spacing:3px}table.ct td.ctc{padding:6px 6px;border-radius:8px}}
+@media (min-width:761px){
+  .ct-grid,.ct-grid.multi{display:block;max-width:980px}
+  .ct-grid .ct-box{margin-bottom:22px}
+  table.ct td.ctc{padding:9px 14px}
+  table.ct td.ctc > span:first-of-type{font-size:15px}
+  table.ct th.ct-day{width:70px;font-size:14px}
+  table.ct thead th{font-size:13px}
+  table.ct thead th small{font-size:11px}
+  .ct-bar{max-width:980px}
+}
+table.ct td.ctc > span:first-of-type{overflow-wrap:normal;word-break:keep-all}
