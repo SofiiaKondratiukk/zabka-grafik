@@ -87,7 +87,7 @@ const PAGES = {
 /* Вкладки згруповано: зверху — лише головні розділи, а всередині розділу — підвкладки.
    Старі адреси (#/workers, #/notes, #/audit …) працюють як і раніше — відкривають потрібну підвкладку. */
 const NAV_GROUPS = [
-  { k: 'home', items: ['home', 'shiftcards'], label: () => t('nav_home') },
+  { k: 'home', items: ['home'], label: () => t('nav_home') },
   { k: 'schedule', items: ['schedule', 'disposition', 'vacation', 'avail'], label: () => t('nav_schedule') },
   { k: 'tasks', items: ['tasks', 'notes'], label: () => isAdmin() ? t('nav_tasks_notes') : null },
   { k: 'hours', items: ['reports', 'extratime', 'hours'], label: n => n > 1 ? t('nav_hours_reports') : null },
@@ -119,6 +119,7 @@ async function route() {
   if (!S.loc) return renderPick();
   let page = (location.hash.replace(/^#\/?/, '').split('?')[0]) || 'home';
   if (page === 'scheduleall') { schView = 'all'; page = 'schedule'; }
+  if (page === 'shiftcards' && isAdmin()) { page = 'home'; sessionStorage.setItem('scrollCards', '1'); } // картки змін — на головній
   if (page === 'notes' && isAdmin()) page = 'tasks'; // нотатки в адміністратора — у спільному списку із завданнями
   if (page === 'budget') page = 'months'; // «Бюджет» тепер разом із «Закриттям місяця»
   if (page === 'warnings') { sessionStorage.setItem('rqFocus', 'warn'); page = 'requests'; } // «До перевірки» тепер у розділі «Запити»
@@ -166,6 +167,7 @@ async function pageHome(el) {
     <a class="stat" href="#/requests" style="text-decoration:none;color:inherit"><span class="mute">${t('pending_requests')}</span><b class="${h.pending ? 'red' : ''}">${h.pending}</b></a>
     <a class="stat" href="#/warnings" style="text-decoration:none;color:inherit"><span class="mute">${t('nav_warnings')}</span><b class="${h.warnings ? 'red' : ''}">${h.warnings ? '! ' : ''}${h.warnings}</b></a>
     <a class="stat" href="#/notes" style="text-decoration:none;color:inherit"><span class="mute">${t('open_notes')}</span><b>${h.openNotes}</b></a></div>`;
+  if (isAdmin()) html += '<div id="homecards" class="home-cards card"><div class="loading">…</div></div>'; // картки змін — одразу під лічильниками
   html += '<div id="mytasks"></div>'; // завдання від адміністратора
   if (h.notes.length) html += `<div class="card"><h2 style="margin-top:0">📝 ${t('notes_for_you')}</h2>${h.notes.slice(0, 5).map(n => `<div class="note" style="margin:6px 0"><b>${esc(n.author)}</b> <span class="mute small">${lts(n.created_at)}</span><br>${esc(n.text)}</div>`).join('')}</div>`;
   if (h.toConfirm.length) html += `<div class="card" style="border-color:var(--acc)"><h2 style="margin-top:0">📦 ${t('confirm_delivery')}</h2>
@@ -180,6 +182,8 @@ async function pageHome(el) {
     ${h.myPending ? `<p class="small mute">${t('my_pending', { n: h.myPending })}</p>` : ''}<p class="small mute">${t('auto_credit_info')}</p></div>`;
   el.innerHTML = html;
   myTasksBlock($('#mytasks', el));
+  if (isAdmin()) cardDate = null; // на головній — завжди сьогоднішні картки (або день, з якого прийшли)
+  if (isAdmin()) pageShiftCards($('#homecards', el)).then(() => { if (sessionStorage.getItem('scrollCards')) { sessionStorage.removeItem('scrollCards'); $('#homecards', el).scrollIntoView({ block: 'start' }); } }).catch(e => { $('#homecards', el).innerHTML = errBox(e); });
   const palPickers = {};
   $$('.palrow', el).forEach(r => { palPickers[r.dataset.d] = photoPicker($('.pal-pick', r), { camera: true }); });
   $$('[data-confirm]', el).forEach(b => b.onclick = async () => {
