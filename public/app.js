@@ -1310,17 +1310,17 @@ async function pageScheduleDesk(el, mode, keepMsg) {
     const custom = (c && sl !== 'dl' && (c.start !== ds || c.end !== de)) || x;
     const dis = day.closed ? 'disabled' : '';
     const pub = d.v.status === 'published';
-    return `<td data-l="${multi ? esc(d.loc.name) + ' · ' : ''}${slotName(sl)}" class="${first && multi ? 'sa-first' : ''} ${sl === 'dl' && day.delivery_day ? 'dl-day' : ''}">
+    return `<td data-l="${multi ? esc(d.loc.name) + ' · ' : ''}${slotName(sl)}" class="sl-${sl} ${first && multi ? 'sa-first' : ''} ${sl === 'dl' && day.delivery_day ? 'dl-day' : ''}">
       <div class="cell sa-cell ${c && c.user_id ? '' : 'empty'}" data-loc="${d.loc.id}" data-date="${date}" data-slot="${sl}">
-      <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${dis}>${opts(d, date, sl, st, en, c && c.user_id, c && c.name)}</select>
-        ${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}</div>
+      <div class="row" style="gap:4px;flex-wrap:nowrap">${w ? `<span class="excl" title="${esc(w.text)}">!</span>` : ''}<select class="who" ${dis}>${opts(d, date, sl, st, en, c && c.user_id, c && c.name)}</select></div>
+      ${sl !== 'dl' && !custom && c && c.user_id ? `<div class="tm-l">${hm(st)}–${hm(en)}</div>` : ''}
       ${sl !== 'dl' ? `<div class="times" style="${custom ? '' : 'display:none'}"><input type="time" class="st" value="${hm(st)}" ${dis}>–<input type="time" class="en" value="${hm(en)}" ${dis}></div>` : ''}
       ${c && c.cancelled ? `<span class="small red rst-l">✕ ${t('cancelled')} <button type="button" class="sm" data-restore="1">↩ ${t('restore_shift')}</button></span>` : ''}${c && c.user_id ? adjBadge(d.v.adj, date, c.user_id) : ''}${planChg(c)}
       ${sl === 'dl' && day.delivery ? `<span class="small">📦 ${pal(day.delivery.pallets)} ${t('pallets_short')} (${esc(day.delivery.name)})</span>${day.delivery.photos && day.delivery.photos.length ? `<div class="tk-phs">${dPhotoThumbs(day.delivery.photos)}</div>` : (day.delivery.pallets != null ? `<span class="small red">📸 ${t('pal_no_photo')}</span>` : '')}` : ''}
       ${w ? `<span class="small red">${esc(w.text)}</span>` : ''}<span class="small red dup-msg"></span>
       ${x ? partHtml(d, day, sl, x, x.start, x.end) : ''}
       ${trLines(day, sl, !day.closed)}
-      <div class="acts">${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button>` : ''}
+      <div class="acts">${sl !== 'dl' ? `<button class="sm tbtn" type="button" title="${t('custom_time')}">⏱</button>` : ''}${c && c.id && c.user_id && !day.closed && sl !== 'dl' && pub ? `<button class="sm" data-fix="${d.loc.id}|${c.id}" title="${t('fact')}">✎${multi ? '' : ' ' + t('fact')}</button>` : ''}
         ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm addpart" type="button" title="${t('part_help')}" ${x ? 'style="display:none"' : ''}>✂${multi ? '+' : ' ' + t('part_add')}</button>` : ''}
         ${PART_SLOTS.includes(sl) && !day.closed ? `<button class="sm" type="button" data-tr="${d.loc.id}|${date}|${sl}" title="${t('tr_add_help')}">🎓${multi ? '' : ' ' + t('tr_short')}</button>` : ''}
         ${pub && sl === 'dl' && !day.closed && (c || day.delivery) && date <= today() ? `<button class="sm" data-pal="${d.loc.id}|${date}" title="${t('pallets_count')}">📦${multi ? '' : ' ' + t('pallets_short')}</button>` : ''}</div>
@@ -1333,15 +1333,15 @@ async function pageScheduleDesk(el, mode, keepMsg) {
     let h1 = `<th rowspan="2">${t('day')}</th>`, h2 = '';
     for (const d of data) {
       h1 += `<th colspan="${d.slots.length}" class="sa-loc">${esc(d.loc.name)} ${d.v.status === 'published' ? `<span class="pill pub">${t('published')}</span>` : `<span class="pill draft">${t('draft')}</span>`}</th>`;
-      h2 += d.slots.map((sl, i) => `<th class="${i === 0 ? 'sa-first' : ''}">${slotName(sl)}</th>`).join('');
+      h2 += d.slots.map((sl, i) => `<th class="sl-${sl} ${i === 0 ? 'sa-first' : ''}">${SLOT_ICON[sl]} ${slotName(sl)}</th>`).join('');
     }
     thead = `<tr>${h1}</tr><tr>${h2}</tr>`;
-  } else thead = `<tr><th>${t('day')}</th>${data[0].slots.map(s => `<th>${slotName(s)}<div class="small mute" style="font-weight:400">${hint(s)}</div></th>`).join('')}</tr>`;
+  } else thead = `<tr><th>${t('day')}</th>${data[0].slots.map(s => `<th class="sl-${s}">${SLOT_ICON[s]} ${slotName(s)}<div class="small mute" style="font-weight:400">${hint(s)}</div></th>`).join('')}</tr>`;
   let rows = '';
   for (let i = 0; i < 7; i++) {
     const date = addDays(week, i); const dw = dow(date);
     const closed = data.some(d => d.v.days[i].closed);
-    rows += `<tr class="${dw === 6 ? 'sun' : ''} ${date === today() ? 'today' : ''}"><td class="day" data-l="">${t('dow_full_' + dw)} <span class="d">${ddmm(date)}</span>${closed ? ' 🔒' : ''}${!multi ? ` <a href="#/shiftcards" class="small" title="${t('nav_shiftcards')}" onclick="sessionStorage.setItem('cardDate','${date}')">📋</a>` : ''}</td>`;
+    rows += `<tr class="${dw === 6 ? 'sun' : ''} ${dw === 5 ? 'sat' : ''} ${date === today() ? 'today' : ''}"><td class="day" data-l=""><span class="dn">${t('dow_full_' + dw)}</span> <span class="d">${ddmm(date)}</span>${date === today() ? ` <span class="today-b">${t('sch_today')}</span>` : ''}${closed ? ' 🔒' : ''}${!multi ? ` <a href="#/shiftcards" class="small" title="${t('nav_shiftcards')}" onclick="sessionStorage.setItem('cardDate','${date}')">📋</a>` : ''}</td>`;
     for (const d of data) d.slots.forEach((sl, si) => { rows += cellHtml(d, d.v.days[i], sl, si === 0); });
     rows += '</tr>';
   }
@@ -1350,11 +1350,14 @@ async function pageScheduleDesk(el, mode, keepMsg) {
   el.innerHTML = `<div id="schd"><div class="row" style="justify-content:space-between"><h1>${t('nav_schedule')}${multi ? ' · ' + t('sched_all_locs_short') : ''}: ${ddmm(week)} – ${ddmm(end)}.${end.slice(0, 4)}</h1>
       <div class="row"><button id="wprev">‹</button><button id="wnow">${t('this_week')}</button><button id="wnext">›</button></div></div>
     ${status1}${schedToggle(mode)}<p class="small mute">${t('sched_unified_help')}</p><div id="sch-err">${keepMsg || ''}</div>
-    <div class="tbl-wrap"><table class="t sch ${multi ? 'schall' : ''}"><thead>${thead}</thead><tbody>${rows}</tbody></table></div>
+    <div class="sch-legend small">${['s1', 's2', 'dl'].concat(data.some(d => d.loc.has_restock) ? ['rs'] : []).map(s => `<span class="lg sl-${s}">${SLOT_ICON[s]} ${slotName(s)}</span>`).join('')}<span class="lg lg-free">— ${t('sch_free')}</span><span class="lg lg-bad">🔴 ${t('sch_twice')}</span><span class="mute">${t('sch_color_help')}</span></div>
+    <div class="tbl-wrap"><table class="t sch schc ${multi ? 'schall' : ''}"><thead>${thead}</thead><tbody>${rows}</tbody></table></div>
     <div class="row" style="margin-top:12px"><button id="copyprev">${multi ? t('copy_prev_week_all') : t('copy_prev_week')}</button><span class="grow"></span>
       <button id="save" class="${!anyDraft ? 'pri' : ''}">${multi ? t('save_all_locs') : (anyDraft ? t('save_draft') : t('save_published'))}</button>${anyDraft ? `<button id="publish" class="pri">${multi ? t('publish_all_locs') : t('publish')}</button>` : ''}
       <button id="addadj">+ ${t('add_extra_admin')}</button></div><p class="small mute">${t('sched_admin_help')}</p></div>`;
   bindPhotoView(el);
+  const paint = () => $$('#schd select.who', el).forEach(personColor);
+  paint(); $('#schd', el).addEventListener('change', e => { if (e.target.matches('select.who')) personColor(e.target); });
   const reload = msg => pageScheduleDesk(el, mode, msg);
   const go = w => { schWeek = saWeek = w; reload(); };
   $('#wprev', el).onclick = () => go(addDays(week, -7)); $('#wnext', el).onclick = () => go(addDays(week, 7)); $('#wnow', el).onclick = () => go(weekStart(today()));
@@ -1471,6 +1474,16 @@ async function pageScheduleDesk(el, mode, keepMsg) {
   };
 }
 
+// ---------------- КОЛЬОРИ В ГРАФІКУ ----------------
+const SLOT_ICON = { s1: '☀️', s2: '🌙', dl: '🚚', rs: '📦' };
+/** Кожен працівник — свій колір (той самий у всіх клітинках і локаціях), щоб одразу видно, хто коли працює. */
+function personHue(id) { return (Number(id) * 137.508) % 360; }
+function personColor(sel) {
+  const v = sel.value;
+  if (!v) { sel.style.removeProperty('--ph'); sel.classList.remove('pc'); return; }
+  sel.style.setProperty('--ph', personHue(v).toFixed(0)); sel.classList.add('pc');
+}
+
 // ---------------- ОДНА ЛЮДИНА — ОДИН ЗАПИС НА ДЕНЬ (підсвітка) ----------------
 /**
  * entries: [{el, date, slot, loc, user_id}] — клітинки на екрані; elsewhere: {date: [{user_id, loc, slot}]} — інші локації з сервера.
@@ -1486,7 +1499,11 @@ function markDayDuplicates(entries, elsewhere, msgSel = '.dup-msg') {
     e.el.classList.remove('dup-bad', 'sa-bad');
     const m = $(msgSel, e.el); if (m) m.textContent = '';
     if (!e.user_id) continue;
-    const others = byDay[e.date + ':' + e.user_id].filter(x => x !== e);
+    const all_ = byDay[e.date + ':' + e.user_id].filter(x => x !== e);
+    const okDl = x => x.loc === e.loc && (x.slot === 'dl') !== (e.slot === 'dl'); // зміна + доставка в тій самій локації — нормально
+    const others = all_.filter(x => !okDl(x));
+    if (all_.length && !others.length && m) { m.textContent = e.slot === 'dl' ? '👤 ' + t('dl_on_own_shift') : '🚚 ' + t('shift_plus_dl'); m.classList.add('dup-ok'); continue; }
+    if (m) m.classList.remove('dup-ok');
     if (!others.length) continue;
     e.el.classList.add('dup-bad');
     if (m) m.textContent = '⚠ ' + t('dup_already', { where: others.map(where).join(', ') });
@@ -1497,7 +1514,7 @@ function markDayDuplicates(entries, elsewhere, msgSel = '.dup-msg') {
     for (const o of sel.options) {
       if (!o.value) continue;
       if (o.dataset.base == null) o.dataset.base = o.textContent;
-      const others = (byDay[e.date + ':' + o.value] || []).filter(x => x !== e && x.el !== e.el);
+      const others = (byDay[e.date + ':' + o.value] || []).filter(x => x !== e && x.el !== e.el && !(x.loc === e.loc && (x.slot === 'dl') !== (e.slot === 'dl')));
       const nm = o.dataset.base.replace(/^(✅|🟡|⛔|▫️) /u, '');
       // вибрана людина — коротко «🔴 Ім'я» (пояснення під клітинкою), інші в списку — з підказкою, де вже записані
       o.textContent = !others.length ? o.dataset.base : (o.value === sel.value ? `🔴 ${nm}` : `🔴 ${nm} — ${t('dup_already', { where: others.map(where).join(', ') })}`);

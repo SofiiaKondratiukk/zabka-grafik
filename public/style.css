@@ -268,3 +268,52 @@ table.ct td.ct-mine small.split-m{color:#e8f5e9}
   .bg-donut{width:150px;height:150px}.bg-donut div{inset:38px}
   .bg-bar{flex:0 0 120px}
 }
+
+/* ---- графік на ноутбуці: кольори ---- */
+:root{--s1:#fff7e0;--s1h:#f5b400;--s2:#eaf1ff;--s2h:#3f6fd8;--dl:#e9f7ee;--dlh:#1f9d55;--rs:#f3ecff;--rsh:#8a56d6}
+@media (prefers-color-scheme:dark){:root{--s1:#2e2915;--s1h:#e0b23a;--s2:#18233a;--s2h:#7aa2f0;--dl:#173022;--dlh:#4fc983;--rs:#271d38;--rsh:#b18cf0}}
+@media (min-width:761px){
+  table.schc{border-collapse:separate;border-spacing:0}
+  table.schc td.sl-s1{background:var(--s1)} table.schc td.sl-s2{background:var(--s2)} table.schc td.sl-dl{background:var(--dl)} table.schc td.sl-rs{background:var(--rs)}
+  table.schc tr.sun td.sl-s1,table.schc tr.sun td.sl-s2,table.schc tr.sun td.sl-dl,table.schc tr.sun td.sl-rs{background-image:linear-gradient(rgba(255,196,0,.13),rgba(255,196,0,.13))}
+  table.schc thead th{position:sticky;top:0;z-index:2}
+  table.schc thead th.sl-s1{background:var(--s1);box-shadow:inset 0 -3px 0 var(--s1h)} table.schc thead th.sl-s2{background:var(--s2);box-shadow:inset 0 -3px 0 var(--s2h)}
+  table.schc thead th.sl-dl{background:var(--dl);box-shadow:inset 0 -3px 0 var(--dlh)} table.schc thead th.sl-rs{background:var(--rs);box-shadow:inset 0 -3px 0 var(--rsh)}
+  table.schc td.day{background:var(--card);vertical-align:top;min-width:96px}
+  table.schc td.day .dn{display:block;font-size:15px}
+  table.schc tr.sun td.day{background:var(--amber)} table.schc tr.sat td.day{background:var(--orange)}
+  table.schc tbody tr td{border-bottom:2px solid var(--line)}
+  table.schc tr.today td{box-shadow:inset 0 3px 0 var(--acc),inset 0 -3px 0 var(--acc)}
+  table.schc tr.today td.day{box-shadow:inset 4px 0 0 var(--acc),inset 0 3px 0 var(--acc),inset 0 -3px 0 var(--acc)}
+  .today-b{display:inline-block;background:var(--acc);color:#fff;border-radius:6px;font-size:11px;padding:1px 6px;font-weight:600}
+  table.schc .cell select.who{width:100%;min-width:0;font-weight:600}
+  table.schc .cell select.who.pc{border:0;border-left:6px solid hsl(var(--ph) 65% 45%);background:hsl(var(--ph) 80% 93%);color:hsl(var(--ph) 60% 22%)}
+  table.schc .cell.empty select.who{border:1.5px dashed #b9c2bb;background:transparent;color:var(--mute);font-weight:400}
+  table.schc .cell.dup-bad select.who,table.schc .part.dup-bad select.who{border:2px solid var(--red)!important;background:var(--redbg)!important;color:var(--red)!important}
+  table.schc .tm-l{font-size:12px;color:var(--mute);margin:2px 0 0 8px}
+  table.schc .cell .acts{opacity:.28;transition:opacity .15s;margin-top:4px}
+  table.schc td:hover .cell .acts,table.schc .cell:focus-within .acts{opacity:1}
+  table.schc .cell .acts button.sm{padding:2px 7px;font-size:12px;background:rgba(255,255,255,.6)}
+  table.schc .dup-msg.dup-ok{color:var(--mute)!important}
+  table.schc .part{border-top:1px dashed var(--line);margin-top:6px;padding-top:6px}
+  table.schc .tr-line{background:rgba(138,86,214,.12);border-radius:6px;padding:2px 6px;margin-top:4px}
+  table.schall .cell{min-width:128px}
+}
+@media (prefers-color-scheme:dark) and (min-width:761px){
+  table.schc .cell select.who.pc{background:hsl(var(--ph) 35% 22%);color:hsl(var(--ph) 70% 85%);border-left-color:hsl(var(--ph) 60% 55%)}
+  table.schc .cell .acts button.sm{background:rgba(0,0,0,.25)}
+}
+.sch-legend{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 8px}
+.sch-legend .lg{border-radius:6px;padding:3px 8px;border:1px solid var(--line)}
+.sch-legend .lg.sl-s1{background:var(--s1);border-color:var(--s1h)} .sch-legend .lg.sl-s2{background:var(--s2);border-color:var(--s2h)}
+.sch-legend .lg.sl-dl{background:var(--dl);border-color:var(--dlh)} .sch-legend .lg.sl-rs{background:var(--rs);border-color:var(--rsh)}
+.sch-legend .lg-free{border-style:dashed;color:var(--mute)} .sch-legend .lg-bad{border-color:var(--red);background:var(--redbg);color:var(--red)}
+@media (min-width:761px){
+  table.schall .cell{min-width:104px}
+  table.schall td,table.schall th{padding:5px 4px}
+  table.schall .cell .acts{gap:2px;flex-wrap:nowrap}
+  table.schall .cell .acts button.sm{padding:1px 5px;font-size:11.5px}
+  table.schall .dup-msg.dup-ok{display:none}
+  table.schall .tm-l{margin-left:6px;font-size:11.5px}
+  table.schall .cell select.who.pc{border-left-width:5px;padding-left:4px}
+}
