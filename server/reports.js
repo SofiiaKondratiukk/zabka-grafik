@@ -29,18 +29,18 @@ const MONEY_COLS = t => [
 function aggregate(recs) {
   const by = new Map();
   for (const r of recs) {
-    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [], pal_cut: 0 });
+    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [], tr_pal: 0 });
     const a = by.get(r.user_id);
     a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
     if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate });
-    if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; // у дні з особливою ставкою палети окремо не платяться
-      if (r.dlHalf && r.deliveries) a.pal_cut += (40 * r.deliveries + 80 * r.pallets) * (1 - L.TRAINING_PALLET_SHARE); } // на навчанні — палети 50%
+    if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
+    a.tr_pal += r.trPal || 0; // навчання на палетах — 50% суми
     a.locs.add(r.location_id);
   }
   return [...by.values()].map(a => {
     const u = userRow(a.user_id);
     const sumHours = (a.sched + a.extra) / 60 * u.rate + a.training / 60 * u.training_rate;
-    const sumPallets = a.deliveries ? 40 * a.deliveries + 80 * a.pallets - a.pal_cut : 0;
+    const sumPallets = (a.deliveries ? 40 * a.deliveries + 80 * a.pallets : 0) + a.tr_pal;
     const dlBonus = r2(a.sp.reduce((s, x) => s + x.min / 60 * Math.max(0, x.rate - u.rate), 0)); // доплата до особливої ставки
     return { ...a, name: u.name, rate: u.rate, trate: u.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, dl_bonus: dlBonus, sp_days: a.sp.length, pay: r2(sumHours + sumPallets + dlBonus) };
   }).sort((x, y) => x.name.localeCompare(y.name));
@@ -71,7 +71,7 @@ function payrollSection(p, locIds, title, withStatus) {
     { k: 'sum_hours', l: t('c_sum_hours'), t: 'money', sum: true, f: 'ROUND(({sched}+{extra})*24*{rate}+{training}*24*{trate},2)' },
     { k: 'deliveries', l: t('c_deliveries'), t: 'int', sum: true },
     { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true },
-    { k: 'sum_pallets', l: t('c_sum_pallets'), t: 'money', sum: true }, // без формули: дні навчання рахуються на 50%
+    { k: 'sum_pallets', l: t('c_sum_pallets'), t: 'money', sum: true }, // без формули: навчання на палетах — 50%
     { k: 'dl_bonus', l: t('c_dl_bonus'), t: 'money', sum: true },
     { k: 'pay', l: t('c_earned'), t: 'money', sum: true, f: '{sum_hours}+{sum_pallets}+{dl_bonus}' },
     ...MONEY_COLS(t),
@@ -144,12 +144,12 @@ const reportsDef = {
         const changed = s.plan_user_id !== s.user_id || s.plan_start !== s.start || s.plan_end !== s.end;
         return `${t('slot_' + s.slot)} ${L.hm(s.start)}–${L.hm(s.end)}` + (changed ? ` (${t('plan')}: ${s.plan_user_id !== s.user_id ? L.userName(s.plan_user_id) + ' ' : ''}${L.hm(s.plan_start)}–${L.hm(s.plan_end)}; ${t('src_changed')})` : ` (${t('src_schedule')})`);
       });
-      (r.trainings || []).forEach(s => sh.push(`🎓 ${t('kind_training')} ${L.hm(s.start)}–${L.hm(s.end)} (${t('src_schedule')})`));
+      (r.trainings || []).forEach(s => sh.push(`🎓 ${t('kind_training')} ${s.slot === 'dl' ? t('tr_pal_lbl') : L.hm(s.start) + '–' + L.hm(s.end)} (${t('src_schedule')})`));
       if (r.special) sh.push(`💰 ${t('c_dl_bonus')}: ${t('slot_' + r.special.slot)} ${r.special.rate} zł/${t('h')}`);
       const m = L.money(r, u);
       return { date: r.date, dow: t('dow_' + L.dow(r.date)), location: locName(r.location_id), shifts: sh.join('; '), sched: r.sched, extra: r.extra, training: r.training,
         pallets: r.pallets || '', source: [...src, r.delivery ? `${t('c_pallets')}: ${r.delivery.pallets} (${t('confirmed_by')} ${L.userName(r.delivery.confirmed_by)})` : ''].filter(Boolean).join('; '), sum: r2(m.total), _cls: L.dow(r.date) === 6 ? 'sun' : '' };
-    }).filter(r => r.sched || r.extra || r.training || r.pallets);
+    }).filter(r => r.sched || r.extra || r.training || r.pallets || r.sum);
     const out = { title: `${t('r_detail')}: ${u.name}`, sections: [{ title: `${t('c_rate')}: ${u.rate} zł/${t('h')}, ${t('c_trate')}: ${u.training_rate} zł/${t('h')}`, totals: true, rows, columns: [
       { k: 'date', l: t('c_date'), t: 'text' }, { k: 'dow', l: '', t: 'text' }, { k: 'location', l: t('c_location'), t: 'text' },
       { k: 'shifts', l: t('c_shift_time'), t: 'text', wrap: true }, { k: 'sched', l: t('c_sched'), t: 'hm', sum: true }, { k: 'extra', l: t('c_extra'), t: 'hm', sum: true },
@@ -245,11 +245,17 @@ const reportsDef = {
       const isDay = L.isDeliveryDay(locId, d);
       if (!confirmed && !(isDay && d <= now.date) && !sch) continue;
       const paid = !confirmed || require('./raterule').palletsPaid(locId, d, uid);
-      const half = confirmed && paid && L.trainingOnDay(locId, d, uid);
-      const sum = confirmed && paid ? L.palletPay(del.pallets) * (half ? L.TRAINING_PALLET_SHARE : 1) : 0;
+      const sum = confirmed && paid ? L.palletPay(del.pallets) : 0;
       rows.push({ date: d, dow: t('dow_' + L.dow(d)), location: locName(locId), name: L.userName(uid) || '—', pallets: confirmed ? del.pallets : null, sum: confirmed ? sum : null,
-        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' + (paid ? '' : ' · ' + t('rr_in_rate')) + (half ? ' · ' + t('tr_pal_half') : '') : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
+        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' + (paid ? '' : ' · ' + t('rr_in_rate')) : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
       if (confirmed) { const k = uid; byUser[k] = byUser[k] || { name: L.userName(uid), count: 0, pallets: 0, sum: 0 }; byUser[k].count++; byUser[k].pallets += del.pallets; byUser[k].sum += sum; }
+      // навчання на палетах: окремий рядок, 50% суми (палети не дублюються в підсумку)
+      if (confirmed) for (const tr of all("SELECT * FROM sched_training WHERE location_id=? AND date=? AND slot='dl'", locId, d)) {
+        if (p.userId && tr.user_id !== p.userId) continue;
+        const half = L.palletPay(del.pallets) * L.TRAINING_PALLET_SHARE;
+        rows.push({ date: d, dow: t('dow_' + L.dow(d)), location: locName(locId), name: L.userName(tr.user_id), pallets: null, sum: half, status: t('tr_pal_half') + ' (' + del.pallets + ' ' + t('pallets_short') + ')', _cls: '' });
+        const k = 't' + tr.user_id; byUser[k] = byUser[k] || { name: L.userName(tr.user_id) + ' (' + t('tr_short') + ')', count: 0, pallets: 0, sum: 0 }; byUser[k].count++; byUser[k].sum += half;
+      }
     }
     return { title: t('r_deliveries'), sections: [
       { title: t('r_deliveries'), rows, totals: true, columns: [{ k: 'date', l: t('c_date'), t: 'text' }, { k: 'dow', l: '', t: 'text' }, ...(p.locIds.length > 1 ? [{ k: 'location', l: t('c_location'), t: 'text' }] : []),

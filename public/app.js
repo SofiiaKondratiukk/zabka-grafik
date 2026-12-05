@@ -1667,7 +1667,7 @@ async function pageScheduleMobile(el, mode) {
         const mine = c.user_id === S.me.user.id;
         const phs = sl === 'dl' && day.delivery && day.delivery.photos ? day.delivery.photos : [];
         const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>${pal(day.delivery.pallets)} ${t('pallets_short')}</small>${phs.length ? `<button type="button" class="ph-l" data-phd="${d.loc.id}|${day.date}" title="${t('pal_photos')}">📷 ${phs.length}</button>` : (admin ? `<small class="red">${t('pal_no_photo')}</small>` : '')}` : '';
-        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} ${hm(x.start)}–${hm(x.end)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}</td>`;
+        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} ${trTime(x)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}</td>`;
       });
       h += '</tr>';
     });
@@ -1717,8 +1717,8 @@ async function pageScheduleMobile(el, mode) {
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
       ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">${t('ct_pallets_btn')}</button>${day.delivery && day.delivery.photos && day.delivery.photos.length ? `<button class="sm" id="pkph">📷 ${t('ct_photo')} ${day.delivery.photos.length}</button>` : ''}` : ''}
-      ${sl !== 'dl' && !day.closed ? `<button class="sm" id="pktr">+ ${t('tr_add_btn')}</button>` : ''}</div>
-      ${sl !== 'dl' ? trLines(day, sl, !day.closed) : ''}`);
+      ${!day.closed ? `<button class="sm" id="pktr">+ ${t('tr_add_btn')}</button>` : ''}</div>
+      ${trLines(day, sl, !day.closed)}`);
     const apply = (uid, fit) => {
       let s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
       // час ще не змінювали — підставити час із диспозиції (напр. «від 17:30»)
@@ -1743,20 +1743,12 @@ async function pageScheduleMobile(el, mode) {
   };
   // після додавання/видалення навчання — оновити лише навчання (незбережені зміни графіка лишаються)
   const refreshTraining = async d => { const v = await api('GET', `/api/schedule/${d.loc.id}?week=${week}`); d.v.days.forEach((day, i) => { day.training = v.days[i].training; }); render(); };
-  // «+ Навчання» над таблицею: вибрати локацію, день і зміну
+  // «+ Навчання» над таблицею: одне вікно — локація, день, працівник, що саме (зміна / палети / вибрані години)
   const trChooser = () => {
     const open = data.filter(d => d.v.status !== 'hidden');
-    const m = modal(`<h2>${t('tr_title')}</h2><p class="small mute">${t('tr_help')}</p>
-      ${open.length > 1 ? `<label class="f"><span>${t('c_location')}</span><select id="tcl">${open.map(d => `<option value="${d.loc.id}">${esc(d.loc.name)}</option>`).join('')}</select></label>` : ''}
-      <label class="f"><span>${t('date')}</span><select id="tcd">${[0, 1, 2, 3, 4, 5, 6].map(i => { const dd = addDays(week, i); return `<option value="${dd}" ${dd === today() ? 'selected' : ''}>${t('dow_full_' + dow(dd))} ${ddmm(dd)}</option>`; }).join('')}</select></label>
-      <label class="f"><span>${t('tr_shift')}</span><select id="tcs"></select></label>
-      <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="tcok">${t('tr_next')}</button></div>`);
-    const curD = () => open.find(d => String(d.loc.id) === ($('#tcl', m) ? $('#tcl', m).value : String(open[0].loc.id)));
-    const fillSlots = () => { $('#tcs', m).innerHTML = ['s1', 's2'].concat(curD().loc.has_restock ? ['rs'] : []).map(sl => `<option value="${sl}">${slotName(sl)}</option>`).join(''); };
-    fillSlots(); if ($('#tcl', m)) $('#tcl', m).onchange = fillSlots;
-    $('#tcok', m).onclick = () => { const d = curD(); const date = $('#tcd', m).value, sl = $('#tcs', m).value; closeModal();
-      if (d.v.days.find(x => x.date === date).closed) { toast(t('err_month_closed', { month: date.slice(0, 7) })); return; }
-      trainingModal(d.loc.id, date, sl, d.workers, () => refreshTraining(d)); };
+    const dates = [0, 1, 2, 3, 4, 5, 6].map(i => addDays(week, i));
+    trainingModal(null, dates.includes(today()) ? today() : dates[0], 's1', null, id => refreshTraining(open.find(d => d.loc.id === id)),
+      { locs: open.map(d => ({ id: d.loc.id, workers: d.workers })), dates });
   };
   const copyPrev = async () => {
     for (const d of data) {
@@ -2024,27 +2016,52 @@ function adminChartHtml(hist, cur) {
 }
 // ---------------- НАВЧАННЯ В ГРАФІКУ ----------------
 function trLines(day, sl, canDel) {
-  return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
+  return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} <span class="tm">${trTime(x)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
 }
-/** Швидкий вибір годин навчання: уся зміна, перші/останні 4 год, половини зміни (округлено до 15 хв). */
-function trPresets(date, sl) {
-  const [s, e] = DEF(date, sl); const mid = Math.round((s + e) / 2 / 15) * 15;
-  return [{ l: t('tr_q_all'), s, e }, { l: t('tr_q_first'), s, e: Math.min(s + 240, e) }, { l: t('tr_q_last'), s: Math.max(e - 240, s), e },
-    { l: t('tr_q_h1'), s, e: mid }, { l: t('tr_q_h2'), s: mid, e }];
-}
-function trainingModal(locId, date, sl, workers, done) {
-  const [ds] = DEF(date, sl);
-  const b = modal(`<h2>${t('tr_title')}</h2><p class="small mute">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}<br>${t('tr_help')}</p>
-    <label class="f"><span>${t('worker')}</span><select id="tru">${workers.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
-    <div class="small mute" style="margin-top:6px">${t('tr_quick')}</div><div class="tr-quick">${trPresets(date, sl).map((p, i) => `<button type="button" data-q="${i}" class="${i === 1 ? 'on' : ''}">${p.l}<small>${hm(p.s)}–${hm(p.e)}</small></button>`).join('')}</div>
-    <div class="row"><label class="f grow"><span>${t('start')}</span><input type="time" id="trs" value="${hm(ds)}"></label><label class="f grow"><span>${t('end')}</span><input type="time" id="tre" value="${hm(Math.min(ds + 240, 1380))}"></label></div>
-    <label class="f"><span>${t('comment_opt')}</span><input id="trc" maxlength="200" style="width:100%"></label><p class="small mute">${t('tr_pal_note')}</p><div id="trerr"></div>
+/** Час навчання для показу: для «Палети» — без годин. */
+function trTime(x) { return x.slot === 'dl' ? t('tr_pal_lbl') : `${hm(x.start)}–${hm(x.end)}`; }
+/** Вікно «Навчання»: що саме — 1-ша / 2-га зміна / докладка (уся зміна), палети (50% оплати за доставку) або вибрані години.
+    pick = { locs: [{id, workers}], dates: [...] } — якщо треба ще вибрати локацію й день (кнопка «+ Навчання» над графіком). */
+function trainingModal(locId, date, sl, workers, done, pick) {
+  const locs = pick ? pick.locs : [{ id: locId, workers }];
+  const locOf = id => S.me.locations.find(l => l.id === Number(id)) || {};
+  const kinds = id => ['s1', 's2'].concat(locOf(id).has_restock ? ['rs'] : []).concat(['dl', 'cu']);
+  const kindOpt = (k, dd) => { if (k === 'dl') return t('tr_k_dl'); if (k === 'cu') return t('tr_k_cu'); const [a, e] = DEF(dd, k); return k === 'rs' ? slotName(k) : `${slotName(k)} (${hm(a)}–${hm(e)})`; };
+  const b = modal(`<h2>${t('tr_title')}</h2>
+    ${pick && locs.length > 1 ? `<label class="f"><span>${t('c_location')}</span><select id="trl">${locs.map(l => `<option value="${l.id}">${esc(locOf(l.id).name || '')}</option>`).join('')}</select></label>` : ''}
+    ${pick ? `<label class="f"><span>${t('date')}</span><select id="trd">${pick.dates.map(dd => `<option value="${dd}" ${dd === date ? 'selected' : ''}>${t('dow_full_' + dow(dd))} ${ddmm(dd)}</option>`).join('')}</select></label>`
+      : `<p class="small mute">${esc(locOf(locId).name || '')} · ${t('dow_full_' + dow(date))} ${ddmm(date)}</p>`}
+    <label class="f"><span>${t('worker')}</span><select id="tru"></select></label>
+    <label class="f"><span>${t('tr_what')}</span><select id="trk"></select></label>
+    <div id="trcu" class="row" style="display:none"><label class="f grow"><span>${t('start')}</span><input type="time" id="trs"></label><label class="f grow"><span>${t('end')}</span><input type="time" id="tre"></label></div>
+    <p class="small mute" id="trnote"></p>
+    <label class="f"><span>${t('comment_opt')}</span><input id="trc" maxlength="200" style="width:100%"></label><div id="trerr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="trok">${t('save')}</button></div>`);
-  const ps = trPresets(date, sl);
-  $$('.tr-quick button', b).forEach(btn => btn.onclick = () => { const p = ps[Number(btn.dataset.q)]; $('#trs', b).value = hm(p.s); $('#tre', b).value = hm(p.e); $$('.tr-quick button', b).forEach(x => x.classList.toggle('on', x === btn)); });
-  ['#trs', '#tre'].forEach(id => $(id, b).addEventListener('input', () => $$('.tr-quick button', b).forEach(x => x.classList.toggle('on', $('#trs', b).value === hm(ps[Number(x.dataset.q)].s) && $('#tre', b).value === hm(ps[Number(x.dataset.q)].e)))));
+  const curLoc = () => pick ? ($('#trl', b) ? Number($('#trl', b).value) : locs[0].id) : locId;
+  const curDate = () => pick ? $('#trd', b).value : date;
+  const kindChg = () => { const k = $('#trk', b).value; $('#trcu', b).style.display = k === 'cu' ? '' : 'none';
+    $('#trnote', b).textContent = k === 'dl' ? t('tr_pal_note') : k === 'cu' ? t('tr_cu_note') : t('tr_whole_note'); };
+  const fill = () => {
+    const id = curLoc(), dd = curDate(), prev = $('#trk', b).value || sl || 's1', pu = $('#tru', b).value;
+    $('#tru', b).innerHTML = ((locs.find(l => l.id === id) || {}).workers || []).map(u => `<option value="${u.id}" ${String(u.id) === pu ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
+    const ks = kinds(id), cur = ks.includes(prev) ? prev : 's1';
+    $('#trk', b).innerHTML = ks.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${kindOpt(k, dd)}</option>`).join('');
+    kindChg();
+  };
+  fill();
+  $('#trk', b).onchange = kindChg;
+  if ($('#trl', b)) $('#trl', b).onchange = fill;
+  if ($('#trd', b)) $('#trd', b).onchange = fill;
   $('#trok', b).onclick = async () => {
-    try { await api('POST', '/api/training', { location_id: locId, date, slot: sl, user_id: Number($('#tru', b).value), start: $('#trs', b).value, end: $('#tre', b).value, comment: $('#trc', b).value }); closeModal(); toast(t('saved')); done(); }
+    const id = curLoc(), dd = curDate(), k = $('#trk', b).value;
+    let slot = k, start, end;
+    if (k === 'dl') { start = '00:00'; end = '00:00'; }
+    else if (k === 'cu') {
+      start = $('#trs', b).value; end = $('#tre', b).value;
+      if (!start || !end || start >= end) { $('#trerr', b).innerHTML = `<div class="err">${t('tr_err_time')}</div>`; return; }
+      slot = start < '14:30' ? 's1' : 's2';
+    } else { const [a, e] = DEF(dd, k); start = hm(a); end = hm(e); }
+    try { await api('POST', '/api/training', { location_id: id, date: dd, slot, user_id: Number($('#tru', b).value), start, end, comment: $('#trc', b).value }); closeModal(); toast(t('saved')); done(id); }
     catch (e) { $('#trerr', b).innerHTML = errBox(e); }
   };
 }

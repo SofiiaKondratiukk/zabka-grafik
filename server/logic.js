@@ -162,14 +162,13 @@ function computeRecords(locIds, from, to, userId) {
   require('./training').credit(rec, locIds, from, to, userId, now); // навчання, задане в графіку
   const list = [...recs.values()];
   require('./raterule').mark(list, locIds); // особлива ставка 1-ї зміни (напр. Dietla пн/ср/пт: 35 zł)
-  for (const r of list) if (r.deliveries && trainingOnDay(r.location_id, r.date, r.user_id)) r.dlHalf = true; // на навчанні — палети 50%
   return list.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function money(rec, user) {
   const sp = rec.special; // особлива ставка за години цієї зміни (напр. Dietla 1-ша зміна пн/ср/пт)
   const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0);
-  const palletSum = (rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0) * (rec.dlHalf ? TRAINING_PALLET_SHARE : 1); // == sum(120+(p-1)*80); на навчанні — 50%
+  const palletSum = (rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0) + (rec.trPal || 0); // == sum(120+(p-1)*80); + навчання на палетах (50%)
   return { hoursSum, palletSum, total: hoursSum + palletSum };
 }
 
