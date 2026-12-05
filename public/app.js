@@ -1631,6 +1631,7 @@ function schedToggle(mode) {
 }
 const SLOT_TIMES = { s1: '6:00–14:30', s2: '14:30–23:00', dl: '', rs: '18–23' };
 let mobDirty = false;
+const mobGuests = new Set(), mobGuestNames = {}; // працівники з інших локацій, яких адміністратор підтвердив
 async function pageScheduleMobile(el, mode) {
   const single = mode === 'single';
   let week = schWeek = saWeek = (schWeek || saWeek || weekStart(today()));
@@ -1642,6 +1643,7 @@ async function pageScheduleMobile(el, mode) {
   }));
   const names = {};
   for (const d of data) { d.workers.forEach(w => names[w.id] = w.name); d.v.days.forEach(day => Object.values(day.cells).forEach(c => { if (c.user_id) names[c.user_id] = c.name; })); }
+  Object.assign(names, mobGuestNames); // працівники з інших локацій, додані з підтвердженням
   const locName = id => (data.find(d => String(d.loc.id) === String(id)) || {}).loc.name;
   // стан клітинок: "loc|date|slot" -> {user_id, start, end, id, cancelled}
   const st = {};
@@ -1718,7 +1720,8 @@ async function pageScheduleMobile(el, mode) {
     const body = modal(`<h2 style="margin:0 0 2px">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}</h2><p class="small mute" style="margin:0 0 8px">${esc(d.loc.name)}</p>
       ${sl !== 'dl' ? `<div class="row pk-times"><label>${t('start')} <input type="time" id="pks" value="${hm(defS)}"></label><label>${t('end')} <input type="time" id="pke" value="${hm(defE)}"></label>${c.user_id ? `<button class="pri sm" id="pkok">✓ ${t('mob_time_ok')}</button>` : ''}</div>` : ''}
       <div class="pk-list"><button type="button" class="pk ${!c.user_id ? 'on' : ''}" data-u=""><span>— ${t('nobody')}</span></button>
-      ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g pk-g-${g}">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}</div>
+      ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g pk-g-${g}">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}
+      ${admin ? `<button type="button" class="sm" id="pkguest" style="margin-top:6px">+ ${t('guest_btn')}</button><div id="pkglist"></div>` : ''}</div>
       ${c.cancelled ? `<div class="warnbox small" style="margin-top:8px">✕ ${t('mob_cancelled_hint')}</div>` : ''}
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">${t('fact')}</button>` : ''}
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
@@ -1739,6 +1742,24 @@ async function pageScheduleMobile(el, mode) {
       mobDirty = true; closeModal(); render();
     };
     $$('.pk', body).forEach(b => b.onclick = () => apply(b.dataset.u, true));
+    // працівник з іншої локації: лише адміністратор і лише після підтвердження «Точно додати?»
+    if ($('#pkguest', body)) $('#pkguest', body).onclick = async () => {
+      const box = $('#pkglist', body); box.innerHTML = '<div class="loading">…</div>';
+      let users = [];
+      try { users = await api('GET', '/api/users'); } catch (e) { box.innerHTML = errBox(e); return; }
+      const mine = new Set(d.workers.map(w => w.id));
+      const list = users.filter(u => u.active && !u.deleted && !mine.has(u.id) && !String(u.login || '').startsWith('~del')).sort((a, b) => a.name.localeCompare(b.name));
+      box.innerHTML = `<div class="pk-g">${t('guest_title')}</div>` + (list.map(u => { const b2 = busy(u.id);
+        return `<button type="button" class="pk pk-guest ${b2.length ? 'pk-busy' : ''}" data-gu="${u.id}"><span>${esc(u.name)}</span>${b2.length ? `<small class="red">${esc(t('dup_already', { where: b2.join(', ') }))}</small>` : ''}</button>`; }).join('') || `<p class="small mute">${t('guest_none')}</p>`);
+      $('#pkguest', body).style.display = 'none';
+      $$('[data-gu]', box).forEach(gb => gb.onclick = () => {
+        const u = list.find(x => x.id === Number(gb.dataset.gu)); const b2 = busy(u.id);
+        const q = b2.length ? t('guest_q', { name: u.name, where: b2.join(', '), loc: d.loc.name }) : t('guest_q_free', { name: u.name, loc: d.loc.name });
+        if (!confirm(q)) return;
+        mobGuests.add(u.id); mobGuestNames[u.id] = u.name;
+        apply(String(u.id), false);
+      });
+    };
     if ($('#pkok', body)) $('#pkok', body).onclick = () => apply(String(c.user_id));
     if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
     if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
@@ -1779,7 +1800,7 @@ async function pageScheduleMobile(el, mode) {
     const results = []; let ok = true;
     for (const d of data) {
       if (d.v.status === 'hidden') continue;
-      try { await api('PUT', `/api/schedule/${d.loc.id}`, { week, cells: cellsFor(d), publish: publish && d.v.status !== 'published' }); results.push(`<div class="okbox">✓ ${esc(d.loc.name)}: ${publish && d.v.status !== 'published' ? t('published_ok') : t('saved')}</div>`); }
+      try { await api('PUT', `/api/schedule/${d.loc.id}`, { week, cells: cellsFor(d), guests: [...mobGuests], publish: publish && d.v.status !== 'published' }); results.push(`<div class="okbox">✓ ${esc(d.loc.name)}: ${publish && d.v.status !== 'published' ? t('published_ok') : t('saved')}</div>`); }
       catch (e) { ok = false; results.push(`<div><b>${esc(d.loc.name)}</b>${errBox(e)}</div>`); }
     }
     if (ok) { mobDirty = false; toast(publish ? t('published_ok') : t('saved')); pageScheduleMobile(el, mode); }

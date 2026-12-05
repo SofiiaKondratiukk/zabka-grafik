@@ -243,11 +243,13 @@ app.put('/api/schedule/:loc', wrap(req => {
   const slots = baseSlots.concat(req.body.parts ? baseSlots.filter(s => s !== 'dl').map(s => s + 'x') : []);
   const weekDates = L.dates(week, L.addDays(week, 6));
   const members = new Set(all('SELECT user_id FROM user_locations ul JOIN users u ON u.id=ul.user_id WHERE location_id=? AND u.active=1', locId).map(r => r.user_id));
+  // працівники з інших локацій: ті, кого адміністратор щойно підтвердив («Точно додати?»), і ті, хто вже стоїть у графіку цього тижня
+  const guests = new Set((req.body.guests || []).map(Number).concat(all('SELECT DISTINCT user_id FROM shifts WHERE location_id=? AND date BETWEEN ? AND ? AND user_id IS NOT NULL', locId, week, L.addDays(week, 6)).map(r => r.user_id)));
+  const isActive = uid => !!get('SELECT 1 FROM users WHERE id=? AND active=1', uid);
   const incoming = {};
   for (const c of req.body.cells || []) {
     if (!weekDates.includes(c.date) || !slots.includes(c.slot)) continue;
     const uid = num(c.user_id);
-    if (uid && !members.has(uid)) bad(t('err_not_member', { name: L.userName(uid) }));
     const isPart = /x$/.test(c.slot);
     const def = L.defaults(c.date, isPart ? c.slot.slice(0, -1) : c.slot);
     let start = c.slot === 'dl' ? null : (L.parseHM(c.start) ?? def.start);
@@ -263,7 +265,13 @@ app.put('/api/schedule/:loc', wrap(req => {
     const k = d + ':' + sl; const inc = incoming[k] || { location_id: locId, date: d, slot: sl, user_id: null, start: null, end: null, cancelled: 0 };
     const ex = existing[k];
     const same = ex ? (ex.user_id === inc.user_id && (sl === 'dl' || !inc.user_id || (ex.start === inc.start && ex.end === inc.end)) && !(inc.restore && ex.cancelled)) : !inc.user_id;
-    if (!same) { if (L.isClosed(locId, d)) bad(t('err_month_closed', { month: L.monthOf(d) })); changed.push({ k, ex, inc }); }
+    if (!same) {
+      if (L.isClosed(locId, d)) bad(t('err_month_closed', { month: L.monthOf(d) }));
+      // нове призначення: людина з цієї локації або підтверджений працівник з іншої (наявні зміни, напр. видаленого працівника, не заважають зберегти)
+      const nu = inc.user_id;
+      if (nu && !(ex && ex.user_id === nu) && !members.has(nu) && !(guests.has(nu) && isActive(nu))) bad(t('err_not_member', { name: L.userName(nu) }));
+      changed.push({ k, ex, inc });
+    }
     proposed.push(ex ? { ...inc, id: ex.id, cancelled: same ? ex.cancelled : 0 } : inc);
   }
   const errors = L.validate(proposed.filter(p => p.user_id || p.id), { strictHandover: true }, t);
@@ -422,7 +430,7 @@ app.get('/api/my/hours', wrap(req => {
       shifts: r.shifts.map(s => `${L.hm(s.start)}–${L.hm(s.end)}`), planned: r.planned.map(s => `${L.hm(s.start)}–${L.hm(s.end)}`),
       sched: r.sched, extra: r.extra, training: r.training, pallets: r.pallets, deliveries: r.deliveries,
       adj: r.adj.map(a => ({ kind: a.kind, minutes: a.minutes, comment: a.comment })), sum: m.total,
-      trainings: (r.trainings || []).map(s => `${L.hm(s.start)}–${L.hm(s.end)}`), special: r.special || null };
+      trainings: (r.trainings || []).map(s => s.slot === 'dl' ? req.t('tr_pal_lbl') : `${L.hm(s.start)}–${L.hm(s.end)}`), special: r.special || null };
   });
   const tot = rows.reduce((a, r) => ({ sched: a.sched + r.sched, extra: a.extra + r.extra, training: a.training + r.training, pallets: a.pallets + r.pallets, sum: a.sum + r.sum }), { sched: 0, extra: 0, training: 0, pallets: 0, sum: 0 });
   // хто з адміністраторів відповідає за локацію (щоб працівник бачив, скільки кому виплачувати)

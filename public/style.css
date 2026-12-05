@@ -450,3 +450,6 @@ option.avo-full{background:#d6f0dc}option.avo-partial{background:#ffe3b0}option.
 select.who.who-full{background-color:#d6f0dc;border-color:#8fcf9f}
 select.who.who-partial{background-color:#ffe3b0;border-color:#f2b65a}
 select.who.who-no{background-color:#fbd5d5;border-color:#eb9a9a}
+
+/* ---- працівники з інших локацій у виборі на зміну ---- */
+.pk.pk-guest{background:#f4f6f4;border-style:dashed}
