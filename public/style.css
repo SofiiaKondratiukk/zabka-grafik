@@ -437,3 +437,16 @@ nav.subtabs a.on{color:var(--acc);font-weight:600;border-bottom-color:var(--acc)
 
 /* ---- нова версія застосунку ---- */
 .updbar{position:fixed;left:12px;right:12px;top:calc(8px + env(safe-area-inset-top));z-index:9999;background:#fff;border:1px solid var(--acc);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;justify-content:space-between;box-shadow:0 4px 16px rgba(0,0,0,.15);font-size:14px}
+
+/* ---- доступність кольором при складанні графіка: зелений — може весь час, жовтий/оранжевий — частково, червоний — не може ---- */
+.pk.pk-full{background:var(--avfull);border-color:#8fcf9f}
+.pk.pk-partial{background:#ffe3b0;border-color:#f2b65a}
+.pk.pk-no{background:var(--avno);border-color:#eb9a9a}
+.pk.pk-full.on,.pk.pk-partial.on,.pk.pk-no.on{border-color:var(--acc);border-width:2px}
+.pk-g{display:flex;align-items:center;gap:6px}
+.pk-g::before{content:'';width:10px;height:10px;border-radius:50%;background:#d5d9d6;flex:none}
+.pk-g-full::before{background:#3aa55a}.pk-g-partial::before{background:#f0a030}.pk-g-no::before{background:#d94b4b}
+option.avo-full{background:#d6f0dc}option.avo-partial{background:#ffe3b0}option.avo-no{background:#fbd5d5}
+select.who.who-full{background-color:#d6f0dc;border-color:#8fcf9f}
+select.who.who-partial{background-color:#ffe3b0;border-color:#f2b65a}
+select.who.who-no{background-color:#fbd5d5;border-color:#eb9a9a}

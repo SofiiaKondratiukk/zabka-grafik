@@ -1262,9 +1262,15 @@ function saOptions(workers, avail, date, slot, s, en, selected) {
   if (!avail) return workers.map(u => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}</option>`).join('');
   const groups = { full: [], partial: [], none: [], no: [] };
   for (const u of workers) { const e = (avail[u.id] || {})[date]; groups[avCoverage(e, date, s, en)].push({ u, e }); }
-  const opt = ({ u, e }, g) => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}${g === 'partial' || g === 'no' ? ' — ' + esc(avDesc(e)) : ''}</option>`;
+  const opt = ({ u, e }, g) => `<option value="${u.id}" data-g="${g}" class="avo-${g}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}${g === 'partial' || g === 'no' ? ' — ' + esc(avDesc(e)) : ''}</option>`;
   return ['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<optgroup label="${t('av_g_' + g)}">${groups[g].map(x => opt(x, g)).join('')}</optgroup>`).join('');
 }
+/** Колір списку працівника за доступністю вибраної людини: зелений — може, жовтий — частково, червоний — не може. */
+function colorWho(sel) {
+  if (!sel) return; sel.classList.remove('who-full', 'who-partial', 'who-no', 'who-none');
+  const o = sel.selectedOptions && sel.selectedOptions[0]; if (sel.value && o && o.dataset.g) sel.classList.add('who-' + o.dataset.g);
+}
+document.addEventListener('change', e => { if (e.target && e.target.matches && e.target.matches('select.who')) colorWho(e.target); });
 async function pageScheduleAll(el, keepMsg) {
   schView = 'all'; return pageSchedule(el);
   if (isPhone() || !isAdmin()) return pageScheduleMobile(el, 'all'); // телефон / працівник: компактні таблиці
@@ -1505,6 +1511,7 @@ async function pageScheduleDesk(el, mode, keepMsg) {
   $$('.cell[data-slot]', el).forEach(c => {
     const sl = c.dataset.slot;
     mainEl(c, 'who').addEventListener('change', () => autoFitCell(c, D[c.dataset.loc].v.avail));
+    $$('select.who', c).forEach(colorWho);
     c.addEventListener('change', e => {
       const tg = e.target; const p = partOf(c);
       // кінець першої людини = початок наступної (і навпаки)
@@ -1707,11 +1714,11 @@ async function pageScheduleMobile(el, mode) {
     const groups = { full: [], partial: [], none: [], no: [] };
     for (const u of d.workers) { const e = d.v.avail ? (d.v.avail[u.id] || {})[date] : null; groups[d.v.avail ? avCoverage(e, date, sl === 'dl' ? null : defS, sl === 'dl' ? null : defE) : 'none'].push({ u, e }); }
     const icon = { full: '', partial: '', none: '', no: '' };
-    const btn = ({ u, e }, g) => { const b = busy(u.id); return `<button type="button" class="pk ${c.user_id === u.id ? 'on' : ''} ${b.length ? 'pk-busy' : ''}" data-u="${u.id}"><span>${esc(u.name)}</span>${(g === 'partial' || g === 'no') && e ? `<small>${esc(avDesc(e))}</small>` : ''}${b.length ? `<small class="red">${esc(t('dup_already', { where: b.join(', ') }))}</small>` : ''}</button>`; };
+    const btn = ({ u, e }, g) => { const b = busy(u.id); return `<button type="button" class="pk pk-${g} ${c.user_id === u.id ? 'on' : ''} ${b.length ? 'pk-busy' : ''}" data-u="${u.id}"><span>${esc(u.name)}</span>${(g === 'partial' || g === 'no') && e ? `<small>${esc(avDesc(e))}</small>` : ''}${b.length ? `<small class="red">${esc(t('dup_already', { where: b.join(', ') }))}</small>` : ''}</button>`; };
     const body = modal(`<h2 style="margin:0 0 2px">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}</h2><p class="small mute" style="margin:0 0 8px">${esc(d.loc.name)}</p>
       ${sl !== 'dl' ? `<div class="row pk-times"><label>${t('start')} <input type="time" id="pks" value="${hm(defS)}"></label><label>${t('end')} <input type="time" id="pke" value="${hm(defE)}"></label>${c.user_id ? `<button class="pri sm" id="pkok">✓ ${t('mob_time_ok')}</button>` : ''}</div>` : ''}
       <div class="pk-list"><button type="button" class="pk ${!c.user_id ? 'on' : ''}" data-u=""><span>— ${t('nobody')}</span></button>
-      ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}</div>
+      ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g pk-g-${g}">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}</div>
       ${c.cancelled ? `<div class="warnbox small" style="margin-top:8px">✕ ${t('mob_cancelled_hint')}</div>` : ''}
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">${t('fact')}</button>` : ''}
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
