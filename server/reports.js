@@ -29,17 +29,18 @@ const MONEY_COLS = t => [
 function aggregate(recs) {
   const by = new Map();
   for (const r of recs) {
-    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [] });
+    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [], pal_cut: 0 });
     const a = by.get(r.user_id);
     a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
     if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate });
-    if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
+    if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; // у дні з особливою ставкою палети окремо не платяться
+      if (r.dlHalf && r.deliveries) a.pal_cut += (40 * r.deliveries + 80 * r.pallets) * (1 - L.TRAINING_PALLET_SHARE); } // на навчанні — палети 50%
     a.locs.add(r.location_id);
   }
   return [...by.values()].map(a => {
     const u = userRow(a.user_id);
     const sumHours = (a.sched + a.extra) / 60 * u.rate + a.training / 60 * u.training_rate;
-    const sumPallets = a.deliveries ? 40 * a.deliveries + 80 * a.pallets : 0;
+    const sumPallets = a.deliveries ? 40 * a.deliveries + 80 * a.pallets - a.pal_cut : 0;
     const dlBonus = r2(a.sp.reduce((s, x) => s + x.min / 60 * Math.max(0, x.rate - u.rate), 0)); // доплата до особливої ставки
     return { ...a, name: u.name, rate: u.rate, trate: u.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, dl_bonus: dlBonus, sp_days: a.sp.length, pay: r2(sumHours + sumPallets + dlBonus) };
   }).sort((x, y) => x.name.localeCompare(y.name));
@@ -70,7 +71,7 @@ function payrollSection(p, locIds, title, withStatus) {
     { k: 'sum_hours', l: t('c_sum_hours'), t: 'money', sum: true, f: 'ROUND(({sched}+{extra})*24*{rate}+{training}*24*{trate},2)' },
     { k: 'deliveries', l: t('c_deliveries'), t: 'int', sum: true },
     { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true },
-    { k: 'sum_pallets', l: t('c_sum_pallets'), t: 'money', sum: true, f: 'IF({deliveries}>0,40*{deliveries}+80*{pallets},0)' },
+    { k: 'sum_pallets', l: t('c_sum_pallets'), t: 'money', sum: true }, // без формули: дні навчання рахуються на 50%
     { k: 'dl_bonus', l: t('c_dl_bonus'), t: 'money', sum: true },
     { k: 'pay', l: t('c_earned'), t: 'money', sum: true, f: '{sum_hours}+{sum_pallets}+{dl_bonus}' },
     ...MONEY_COLS(t),
@@ -244,14 +245,15 @@ const reportsDef = {
       const isDay = L.isDeliveryDay(locId, d);
       if (!confirmed && !(isDay && d <= now.date) && !sch) continue;
       const paid = !confirmed || require('./raterule').palletsPaid(locId, d, uid);
-      const sum = confirmed && paid ? L.palletPay(del.pallets) : 0;
+      const half = confirmed && paid && L.trainingOnDay(locId, d, uid);
+      const sum = confirmed && paid ? L.palletPay(del.pallets) * (half ? L.TRAINING_PALLET_SHARE : 1) : 0;
       rows.push({ date: d, dow: t('dow_' + L.dow(d)), location: locName(locId), name: L.userName(uid) || '—', pallets: confirmed ? del.pallets : null, sum: confirmed ? sum : null,
-        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' + (paid ? '' : ' · ' + t('rr_in_rate')) : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
+        status: confirmed ? t('confirmed') + ' (' + L.userName(del.confirmed_by) + ')' + (paid ? '' : ' · ' + t('rr_in_rate')) + (half ? ' · ' + t('tr_pal_half') : '') : (d <= now.date ? '! ' + t('not_confirmed') : t('planned')), _cls: !confirmed && d <= now.date && isDay ? 'warn' : '' });
       if (confirmed) { const k = uid; byUser[k] = byUser[k] || { name: L.userName(uid), count: 0, pallets: 0, sum: 0 }; byUser[k].count++; byUser[k].pallets += del.pallets; byUser[k].sum += sum; }
     }
     return { title: t('r_deliveries'), sections: [
       { title: t('r_deliveries'), rows, totals: true, columns: [{ k: 'date', l: t('c_date'), t: 'text' }, { k: 'dow', l: '', t: 'text' }, ...(p.locIds.length > 1 ? [{ k: 'location', l: t('c_location'), t: 'text' }] : []),
-        { k: 'name', l: t('c_unloaded'), t: 'text' }, { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true }, { k: 'sum', l: t('c_sum'), t: 'money', sum: true, f: 'IF({pallets}>0,120+({pallets}-1)*80,0)' }, { k: 'status', l: t('c_status'), t: 'text' }] },
+        { k: 'name', l: t('c_unloaded'), t: 'text' }, { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true }, { k: 'sum', l: t('c_sum'), t: 'money', sum: true }, { k: 'status', l: t('c_status'), t: 'text' }] },
       { title: t('totals_by_worker'), totals: true, rows: Object.values(byUser).sort((a, b) => a.name.localeCompare(b.name)), columns: [{ k: 'name', l: t('c_worker'), t: 'text' }, { k: 'count', l: t('c_deliveries'), t: 'int', sum: true }, { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true }, { k: 'sum', l: t('c_sum'), t: 'money', sum: true }] }] };
   },
 

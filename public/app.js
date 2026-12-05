@@ -2004,13 +2004,23 @@ function adminChartHtml(hist, cur) {
 function trLines(day, sl, canDel) {
   return (day.training || []).filter(x => x.slot === sl).map(x => `<div class="tr-line ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} <span class="tm">${hm(x.start)}–${hm(x.end)}</span> <span class="small mute">(${t('tr_short')})</span>${canDel && isAdmin() ? ` <button class="sm" type="button" data-trdel="${x.id}" title="${t('delete')}">✕</button>` : ''}</div>`).join('');
 }
+/** Швидкий вибір годин навчання: уся зміна, перші/останні 4 год, половини зміни (округлено до 15 хв). */
+function trPresets(date, sl) {
+  const [s, e] = DEF(date, sl); const mid = Math.round((s + e) / 2 / 15) * 15;
+  return [{ l: t('tr_q_all'), s, e }, { l: t('tr_q_first'), s, e: Math.min(s + 240, e) }, { l: t('tr_q_last'), s: Math.max(e - 240, s), e },
+    { l: t('tr_q_h1'), s, e: mid }, { l: t('tr_q_h2'), s: mid, e }];
+}
 function trainingModal(locId, date, sl, workers, done) {
   const [ds] = DEF(date, sl);
   const b = modal(`<h2>${t('tr_title')}</h2><p class="small mute">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}<br>${t('tr_help')}</p>
     <label class="f"><span>${t('worker')}</span><select id="tru">${workers.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+    <div class="small mute" style="margin-top:6px">${t('tr_quick')}</div><div class="tr-quick">${trPresets(date, sl).map((p, i) => `<button type="button" data-q="${i}" class="${i === 1 ? 'on' : ''}">${p.l}<small>${hm(p.s)}–${hm(p.e)}</small></button>`).join('')}</div>
     <div class="row"><label class="f grow"><span>${t('start')}</span><input type="time" id="trs" value="${hm(ds)}"></label><label class="f grow"><span>${t('end')}</span><input type="time" id="tre" value="${hm(Math.min(ds + 240, 1380))}"></label></div>
-    <label class="f"><span>${t('comment_opt')}</span><input id="trc" maxlength="200" style="width:100%"></label><div id="trerr"></div>
+    <label class="f"><span>${t('comment_opt')}</span><input id="trc" maxlength="200" style="width:100%"></label><p class="small mute">${t('tr_pal_note')}</p><div id="trerr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="trok">${t('save')}</button></div>`);
+  const ps = trPresets(date, sl);
+  $$('.tr-quick button', b).forEach(btn => btn.onclick = () => { const p = ps[Number(btn.dataset.q)]; $('#trs', b).value = hm(p.s); $('#tre', b).value = hm(p.e); $$('.tr-quick button', b).forEach(x => x.classList.toggle('on', x === btn)); });
+  ['#trs', '#tre'].forEach(id => $(id, b).addEventListener('input', () => $$('.tr-quick button', b).forEach(x => x.classList.toggle('on', $('#trs', b).value === hm(ps[Number(x.dataset.q)].s) && $('#tre', b).value === hm(ps[Number(x.dataset.q)].e)))));
   $('#trok', b).onclick = async () => {
     try { await api('POST', '/api/training', { location_id: locId, date, slot: sl, user_id: Number($('#tru', b).value), start: $('#trs', b).value, end: $('#tre', b).value, comment: $('#trc', b).value }); closeModal(); toast(t('saved')); done(); }
     catch (e) { $('#trerr', b).innerHTML = errBox(e); }

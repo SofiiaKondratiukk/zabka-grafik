@@ -32,6 +32,13 @@ function defaults(date, slot) {
 }
 
 const palletPay = p => (p && p > 0) ? 120 + (p - 1) * 80 : 0;
+/** Людина в цей день у цій локації на навчанні (у графіку або через «Додатковий час / навчання») — тоді палети за доставку рахуються на 50%. */
+function trainingOnDay(locId, date, userId) {
+  if (!userId) return false;
+  try { if (get('SELECT 1 FROM sched_training WHERE location_id=? AND date=? AND user_id=?', locId, date, userId)) return true; } catch (e) { /* таблиці ще нема */ }
+  return !!get("SELECT 1 FROM adjustments WHERE deleted=0 AND kind='training' AND location_id=? AND date=? AND user_id=?", locId, date, userId);
+}
+const TRAINING_PALLET_SHARE = 0.5;
 
 // ---------- users / access ----------
 const userName = id => id ? ((get('SELECT name FROM users WHERE id=?', id) || {}).name || '?') : '';
@@ -155,13 +162,14 @@ function computeRecords(locIds, from, to, userId) {
   require('./training').credit(rec, locIds, from, to, userId, now); // навчання, задане в графіку
   const list = [...recs.values()];
   require('./raterule').mark(list, locIds); // особлива ставка 1-ї зміни (напр. Dietla пн/ср/пт: 35 zł)
+  for (const r of list) if (r.deliveries && trainingOnDay(r.location_id, r.date, r.user_id)) r.dlHalf = true; // на навчанні — палети 50%
   return list.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function money(rec, user) {
   const sp = rec.special; // особлива ставка за години цієї зміни (напр. Dietla 1-ша зміна пн/ср/пт)
   const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0);
-  const palletSum = rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0; // == sum(120+(p-1)*80)
+  const palletSum = (rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0) * (rec.dlHalf ? TRAINING_PALLET_SHARE : 1); // == sum(120+(p-1)*80); на навчанні — 50%
   return { hoursSum, palletSum, total: hoursSum + palletSum };
 }
 
@@ -202,5 +210,5 @@ function audit(user, locId, action, details) {
   run('INSERT INTO audit(user_id, location_id, action, details) VALUES(?,?,?,?)', user ? user.id : null, locId || null, action, typeof details === 'string' ? details : JSON.stringify(details));
 }
 
-module.exports = { isAdminUser, warsawNow, addDays, dow, weekStart, monthOf, monthRange, prevMonth, hm, parseHM, dates, defaults, palletPay, DELIVERY_DOW, isDeliveryDay, TIMED,
+module.exports = { isAdminUser, warsawNow, addDays, dow, weekStart, monthOf, monthRange, prevMonth, hm, parseHM, dates, defaults, palletPay, trainingOnDay, TRAINING_PALLET_SHARE, DELIVERY_DOW, isDeliveryDay, TIMED,
   userName, locationsFor, isAdmin, adminLocIds, canRates, isClosed, isPublished, validate, computeRecords, money, warnings, audit, shiftCredited };
