@@ -140,6 +140,28 @@ async function route() {
   if (target !== main && target.style.maxWidth) main.style.maxWidth = target.style.maxWidth; // широкі сторінки (напр. звіти) — на всю ширину
 }
 window.addEventListener('hashchange', route);
+/* Нова версія на сервері → застосунок оновлюється сам (важливо для застосунку з головного екрана телефону, який не перезавантажується).
+   Не оновлює, поки відкрите вікно, щось вводиться або є незбережені зміни графіка — тоді показує кнопку «Оновити». */
+const APP_V = ((document.querySelector('script[src*="app.js?v="]') || {}).src || '').split('v=')[1] || '';
+let newVerSeen = false;
+function appBusy() { const m = $('#modal'); const ae = document.activeElement; return mobDirty || (m && !m.classList.contains('hidden')) || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)); }
+function showUpdateBar() {
+  if ($('#updbar')) return;
+  const d = document.createElement('div'); d.id = 'updbar'; d.className = 'updbar';
+  d.innerHTML = `${t('upd_new')} <button class="pri sm">${t('upd_reload')}</button>`;
+  d.querySelector('button').onclick = () => location.reload(); document.body.appendChild(d);
+}
+async function checkVersion() {
+  if (!APP_V) return;
+  try {
+    if (!newVerSeen) { const r = await fetch('/api/version', { cache: 'no-store' }); if (!r.ok) return; const { v } = await r.json(); if (!v || v === APP_V) return; newVerSeen = true; }
+    if (appBusy()) showUpdateBar(); else location.reload();
+  } catch (e) { /* немає мережі — перевіримо пізніше */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
+window.addEventListener('hashchange', () => { if (newVerSeen && !appBusy()) location.reload(); });
+setInterval(checkVersion, 5 * 60 * 1000);
+setTimeout(checkVersion, 3000);
 const refreshMe = async () => { S.me = await api('GET', '/api/me'); };
 
 // ---------------- helpers for shifts ----------------

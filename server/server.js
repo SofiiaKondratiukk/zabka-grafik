@@ -19,6 +19,7 @@ const sendIndex = (req, res) => {
   res.set('Cache-Control', 'no-cache').type('html').send(html);
 };
 app.get(['/', '/index.html'], sendIndex);
+app.get('/api/version', (req, res) => { res.set('Cache-Control', 'no-store').json({ v: BOOT_V }); }); // застосунок сам помічає нову версію
 app.use(express.static(path.join(__dirname, '..', 'public'), { index: 'index.html' }));
 
 // ---------- helpers ----------
