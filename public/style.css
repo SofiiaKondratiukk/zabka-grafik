@@ -453,3 +453,7 @@ select.who.who-no{background-color:#fbd5d5;border-color:#eb9a9a}
 
 /* ---- працівники з інших локацій у виборі на зміну ---- */
 .pk.pk-guest{background:#f4f6f4;border-style:dashed}
+
+/* ---- утримання клітинки для розділення зміни ---- */
+td.ct-edit{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+td.ct-edit.ct-pressing{background:#e8f3ec;transition:background 1s}

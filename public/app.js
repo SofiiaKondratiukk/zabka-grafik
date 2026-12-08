@@ -1630,7 +1630,7 @@ function schedToggle(mode) {
   return `<div class="seg schtoggle"><a href="#/schedule" class="${mode === 'single' ? 'on' : ''}" onclick="if(saWeek)schWeek=saWeek">📍 ${t('sched_one_loc')}</a><a href="#/scheduleall" class="${mode === 'all' ? 'on' : ''}" onclick="if(schWeek)saWeek=schWeek">🗂 ${isAdmin() ? t('sched_all_locs_short') : t('sched_my_locs')}</a></div>`;
 }
 const SLOT_TIMES = { s1: '6:00–14:30', s2: '14:30–23:00', dl: '', rs: '18–23' };
-let mobDirty = false;
+let mobDirty = false, mobPendingSplit = null;
 const mobGuests = new Set(), mobGuestNames = {}; // працівники з інших локацій, яких адміністратор підтвердив
 async function pageScheduleMobile(el, mode) {
   const single = mode === 'single';
@@ -1698,7 +1698,7 @@ async function pageScheduleMobile(el, mode) {
       palPhotosModal(day.delivery.photos, `${t('pal_photos')} · ${dd.loc.name} · ${t('dow_full_' + dow(date))} ${ddmm(date)} · ${pal(day.delivery.pallets)} ${t('pallets_short')} (${day.delivery.name})`); });
     $('#mw1', el).onclick = () => go(addDays(week, -7)); $('#mw2', el).onclick = () => go(addDays(week, 7)); $('#mw0', el).onclick = () => go(weekStart(today()));
     if (!admin) return;
-    $$('td.ct-edit', el).forEach(td => td.onclick = () => pick(td.dataset.k));
+    $$('td.ct-edit', el).forEach(td => bindCellPress(td, () => pick(td.dataset.k), () => startSplit(td.dataset.k)));
     $('#msave', el).onclick = () => save(false);
     if ($('#mpub', el)) $('#mpub', el).onclick = () => { if (confirm(t('publish_q'))) save(true); };
     $('#mcopy', el).onclick = copyPrev;
@@ -1724,7 +1724,7 @@ async function pageScheduleMobile(el, mode) {
       ${admin ? `<button type="button" class="sm" id="pkguest" style="margin-top:6px">+ ${t('guest_btn')}</button><div id="pkglist"></div>` : ''}</div>
       ${c.cancelled ? `<div class="warnbox small" style="margin-top:8px">✕ ${t('mob_cancelled_hint')}</div>` : ''}
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">${t('fact')}</button>` : ''}
-      ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] && !mobDirty ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
+      ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
       ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">${t('ct_pallets_btn')}</button>${day.delivery && day.delivery.photos && day.delivery.photos.length ? `<button class="sm" id="pkph">📷 ${t('ct_photo')} ${day.delivery.photos.length}</button>` : ''}` : ''}
       ${!day.closed ? `<button class="sm" id="pktr">+ ${t('tr_add_btn')}</button>` : ''}</div>
@@ -1762,7 +1762,7 @@ async function pageScheduleMobile(el, mode) {
     };
     if ($('#pkok', body)) $('#pkok', body).onclick = () => apply(String(c.user_id));
     if ($('#pkfact', body)) $('#pkfact', body).onclick = () => fixShiftModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
-    if ($('#pksplit', body)) $('#pksplit', body).onclick = () => splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
+    if ($('#pksplit', body)) $('#pksplit', body).onclick = () => { closeModal(); startSplit(k); };
     if ($('#pkunsplit', body)) $('#pkunsplit', body).onclick = () => unsplit(day.cells[sl + 'x'].id, () => { closeModal(); pageScheduleMobile(el, mode); });
     if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode), d.workers, d.loc.id);
     if ($('#pkph', body)) $('#pkph', body).onclick = () => palPhotosModal(day.delivery.photos);
@@ -1804,9 +1804,46 @@ async function pageScheduleMobile(el, mode) {
       catch (e) { ok = false; results.push(`<div><b>${esc(d.loc.name)}</b>${errBox(e)}</div>`); }
     }
     if (ok) { mobDirty = false; toast(publish ? t('published_ok') : t('saved')); pageScheduleMobile(el, mode); }
-    else { render(results.join('')); $('#mob-msg', el).scrollIntoView({ behavior: 'smooth' }); }
+    else { mobPendingSplit = null; render(results.join('')); $('#mob-msg', el).scrollIntoView({ behavior: 'smooth' }); }
+  };
+  // розділити зміну: довге натискання на телефоні, подвійний клік на ноутбуці, або кнопка «Розділити зміну» у вікні клітинки
+  const startSplit = async k => {
+    const [locId, date, sl] = k.split('|'); const d = data.find(x => String(x.loc.id) === locId); if (!d) return;
+    const day = d.v.days.find(x => x.date === date);
+    if (sl === 'dl' || !day || day.closed) return;
+    const part = day.cells[sl + 'x'];
+    if (part) { unsplit(part.id, () => pageScheduleMobile(el, mode)); return; } // уже розділено — запропонувати скасувати
+    if (mobDirty) { // спершу зберегти зміни, потім одразу відкрити розділення
+      if (!confirm(t('split_save_first'))) return;
+      mobPendingSplit = k; await save(false); return;
+    }
+    const c = day.cells[sl];
+    if (!c || !c.id || !c.user_id || c.cancelled) { toast(t('split_need_person')); return; }
+    splitModal(d.v, c.id, () => pageScheduleMobile(el, mode), d.workers);
   };
   render();
+  if (mobPendingSplit) { const pk = mobPendingSplit; mobPendingSplit = null; startSplit(pk); }
+}
+/** Клітинка графіка: звичайне натискання — вибір працівника; утримання ~1 с (телефон) або подвійний клік (ноутбук) — розділити зміну. */
+function bindCellPress(td, onTap, onLong) {
+  let timer = null, sx = 0, sy = 0, longFired = false, clickT = null;
+  const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } td.classList.remove('ct-pressing'); };
+  td.addEventListener('touchstart', e => {
+    longFired = false; const p = e.touches[0]; sx = p.clientX; sy = p.clientY;
+    td.classList.add('ct-pressing');
+    timer = setTimeout(() => { timer = null; longFired = true; td.classList.remove('ct-pressing'); try { navigator.vibrate && navigator.vibrate(30); } catch (_) {} onLong(); }, 1000);
+  }, { passive: true });
+  td.addEventListener('touchmove', e => { const p = e.touches[0]; if (Math.abs(p.clientX - sx) > 10 || Math.abs(p.clientY - sy) > 10) cancel(); }, { passive: true });
+  td.addEventListener('touchend', e => { cancel(); if (longFired) e.preventDefault(); });
+  td.addEventListener('touchcancel', cancel);
+  td.addEventListener('contextmenu', e => e.preventDefault());
+  td.addEventListener('click', e => {
+    if (longFired) { longFired = false; return; } // після утримання — без звичайного натискання
+    if (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents) { onTap(); return; }
+    if (matchMedia('(hover: none)').matches) { onTap(); return; } // сенсорний екран
+    if (clickT) { clearTimeout(clickT); clickT = null; onLong(); return; } // подвійний клік
+    clickT = setTimeout(() => { clickT = null; onTap(); }, 260);
+  });
 }
 
 
