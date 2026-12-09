@@ -203,6 +203,20 @@ async function sendPhoto(chatId, buffer, mime, caption) {
     return await r.json();
   } catch (e) { console.error('telegram sendPhoto: network error'); return null; }
 }
+/** Надіслати аудіо (голосове до завдання): m4a/mp3 — як аудіо, ogg — як голосове, інше — як файл. */
+async function sendFile(chatId, buffer, mime, caption, name) {
+  if (!state.ok) return null;
+  try {
+    const m = String(mime || '');
+    const kind = /ogg/.test(m) ? ['sendVoice', 'voice', 'ogg'] : /mp4|m4a|aac/.test(m) ? ['sendAudio', 'audio', 'm4a'] : /mpeg/.test(m) ? ['sendAudio', 'audio', 'mp3'] : ['sendDocument', 'document', m.includes('wav') ? 'wav' : 'webm'];
+    const fd = new FormData();
+    fd.append('chat_id', String(chatId));
+    if (caption) fd.append('caption', String(caption).slice(0, 1000));
+    fd.append(kind[1], new Blob([buffer], { type: m || 'application/octet-stream' }), `${name || 'audio'}.${kind[2]}`);
+    const r = await fetch(`https://api.telegram.org/bot${token()}/${kind[0]}`, { method: 'POST', body: fd });
+    return await r.json();
+  } catch (e) { console.error('telegram sendFile: network error'); return null; }
+}
 const username = () => state.username || DEFAULT_USERNAME;
 
 function start() {
@@ -210,4 +224,4 @@ function start() {
   setInterval(() => { if (token()) init(); }, 30 * 60 * 1000); // повторна перевірка токена й webhook
 }
 
-module.exports = { register, start, init, status, send, sendPhoto, username, rememberUrl };
+module.exports = { register, start, init, status, send, sendPhoto, sendFile, username, rememberUrl };

@@ -35,6 +35,33 @@ function savePhotos(taskId, kind, photos, userId, t) {
   }
   return ids;
 }
+/* ---- голосові до завдань (kind = 'voice'): до 3 записів, кожен до ~3 хв ---- */
+const MAX_VOICES = 3, MAX_VOICE_BYTES = 4 * 1024 * 1024;
+function saveVoices(taskId, voices, userId, t) {
+  const list = (Array.isArray(voices) ? voices : []).filter(v => v && v.data);
+  const have = get("SELECT count(*) c FROM task_photos WHERE task_id=? AND kind='voice'", taskId).c;
+  if (have + list.length > MAX_VOICES) throw Object.assign(new Error(t('err_voice_count', { n: MAX_VOICES })), { status: 400 });
+  const ids = [];
+  for (const v of list) {
+    const base = String(v.mime || '').split(';')[0].trim().toLowerCase();
+    const mime = /^audio\/(webm|ogg|mp4|mpeg|aac|x-m4a|m4a|wav|x-wav|3gpp|amr)$/.test(base) ? base : 'audio/webm';
+    const buf = Buffer.from(String(v.data).replace(/^data:[^,]+,/, ''), 'base64');
+    if (!buf.length) continue;
+    if (buf.length > MAX_VOICE_BYTES) throw Object.assign(new Error(t('err_voice_big')), { status: 400 });
+    ids.push(Number(run('INSERT INTO task_photos(task_id,kind,mime,data,created_by) VALUES(?,?,?,?,?)', taskId, 'voice', mime, buf, userId).lastInsertRowid));
+  }
+  return ids;
+}
+/** Надіслати голосові в Telegram (як аудіо/файл). */
+function sendVoicesTg(userIds, ids, caption) {
+  const tg = require('./telegram');
+  for (const uid of userIds) {
+    const u = get('SELECT * FROM users WHERE id=? AND active=1', uid); if (!u || !u.tg_chat_id) continue;
+    let prefs = {}; try { prefs = JSON.parse(u.notify || '{}'); } catch (_) {}
+    if (prefs.task === false) continue;
+    ids.forEach((id, i) => { const v = get('SELECT * FROM task_photos WHERE id=?', id); if (v && tg.sendFile) tg.sendFile(u.tg_chat_id, v.data, v.mime, i === 0 ? caption : '', 'golosove'); });
+  }
+}
 const photosOf = taskId => all('SELECT id, kind, created_by, created_at FROM task_photos WHERE task_id=? ORDER BY id', taskId);
 /** Надіслати фото в Telegram тим, хто отримує сповіщення про завдання. */
 function sendPhotosTg(userIds, photoIds, caption) {
@@ -97,6 +124,8 @@ function dispatch() {
       notify(r.user_id, t('n_task', { loc: locName(task.location_id), text: task.text, due: task.due != null ? ' ' + t('tk_until', { t: L.hm(task.due) }) : '' }) + (task.photo_required ? '\n' + t('tk_photo_needed') : ''), 'task');
       const adminPh = all("SELECT id FROM task_photos WHERE task_id=? AND kind='admin' ORDER BY id", task.id).map(x => x.id);
       if (adminPh.length) sendPhotosTg([r.user_id], adminPh, '📎 ' + task.text.slice(0, 200));
+      const voices = all("SELECT id FROM task_photos WHERE task_id=? AND kind='voice' ORDER BY id", task.id).map(x => x.id);
+      if (voices.length) sendVoicesTg([r.user_id], voices, '🎤 ' + task.text.slice(0, 200));
       sent.push(r.user_id); changed = true;
     }
     if (changed) run('UPDATE tasks SET notified=? WHERE id=?', JSON.stringify(sent), task.id);
@@ -148,6 +177,7 @@ function register(app, h) {
     const r = run('INSERT INTO tasks(location_id,date,target,slot,user_id,text,due,created_by,photo_required) VALUES(?,?,?,?,?,?,?,?,?)', v.location_id, v.date, v.target, v.slot, v.user_id, v.text, v.due, req.user.id, v.photo_required);
     const task = get('SELECT * FROM tasks WHERE id=?', Number(r.lastInsertRowid));
     savePhotos(task.id, 'admin', req.body.photos, req.user.id, req.t);
+    saveVoices(task.id, req.body.voices, req.user.id, req.t);
     L.audit(req.user, v.location_id, 'task_create', { id: task.id, date: v.date, for: targetLabel(task, req.t), text: v.text, due: v.due != null ? L.hm(v.due) : '' });
     dispatch();
     return view(task, req.t);
@@ -160,6 +190,7 @@ function register(app, h) {
     run(`UPDATE tasks SET location_id=?, date=?, target=?, slot=?, user_id=?, text=?, due=?, photo_required=?, updated_by=?, updated_at=datetime('now')${reset ? ", notified='[]'" : ''} WHERE id=?`,
       v.location_id, v.date, v.target, v.slot, v.user_id, v.text, v.due, v.photo_required, req.user.id, old.id);
     savePhotos(old.id, 'admin', req.body.photos, req.user.id, req.t);
+    saveVoices(old.id, req.body.voices, req.user.id, req.t);
     const task = get('SELECT * FROM tasks WHERE id=?', old.id);
     L.audit(req.user, v.location_id, 'task_edit', { id: old.id, from: `${old.date} ${targetLabel(old, req.t)}: ${old.text}`, to: `${v.date} ${targetLabel(task, req.t)}: ${v.text}` });
     dispatch();
@@ -205,13 +236,22 @@ function register(app, h) {
   app.get('/api/tasks/photo/:id', wrap((req, res) => {
     const ph = get('SELECT p.*, t.location_id FROM task_photos p JOIN tasks t ON t.id=p.task_id WHERE p.id=?', Number(req.params.id)); if (!ph) bad('not found');
     needMember(req, ph.location_id);
-    res.setHeader('Content-Type', ph.mime || 'image/jpeg'); res.setHeader('Cache-Control', 'private, max-age=86400');
-    res.end(Buffer.from(ph.data));
+    const buf = Buffer.from(ph.data);
+    res.setHeader('Content-Type', ph.mime || 'image/jpeg'); res.setHeader('Cache-Control', 'private, max-age=86400'); res.setHeader('Accept-Ranges', 'bytes');
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    if (m && (m[1] || m[2])) {
+      let start = m[1] ? Number(m[1]) : buf.length - Number(m[2]), end = m[1] && m[2] ? Number(m[2]) : buf.length - 1;
+      start = Math.max(0, start); end = Math.min(end, buf.length - 1);
+      if (start > end) { res.status(416).setHeader('Content-Range', `bytes */${buf.length}`); return res.end(); }
+      res.status(206).setHeader('Content-Range', `bytes ${start}-${end}/${buf.length}`);
+      res.setHeader('Content-Length', end - start + 1); return res.end(buf.subarray(start, end + 1));
+    }
+    res.setHeader('Content-Length', buf.length); res.end(buf);
   }));
   app.delete('/api/tasks/photo/:id', wrap(req => {
     needAnyAdmin(req);
     const ph = get('SELECT p.*, t.location_id, t.status FROM task_photos p JOIN tasks t ON t.id=p.task_id WHERE p.id=?', Number(req.params.id)); if (!ph) bad('not found');
-    if (ph.kind !== 'admin' || ph.status !== 'pending') bad(req.t('err_task_done'));
+    if (!['admin', 'voice'].includes(ph.kind) || ph.status !== 'pending') bad(req.t('err_task_done'));
     run('DELETE FROM task_photos WHERE id=?', ph.id);
     L.audit(req.user, ph.location_id, 'task_edit', { id: ph.task_id, photo: 'removed' });
     return { ok: true };

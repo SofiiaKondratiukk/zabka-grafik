@@ -1003,6 +1003,44 @@ function compressPhoto(file, max = 1280, q = 0.78) {
   });
 }
 const photoThumbs = (photos, kind, delOk) => (photos || []).filter(p => !kind || p.kind === kind).map(p => `<span class="tk-ph-wrap"><img class="tk-ph" src="/api/tasks/photo/${p.id}" data-ph="${p.id}" alt="">${delOk ? `<button type="button" class="tk-ph-del" data-phdel="${p.id}">✕</button>` : ''}</span>`).join('');
+/** Голосові до завдання: програвачі (і ✕ для адміністратора, поки завдання не виконане). */
+const voiceList = (photos, delOk) => (photos || []).filter(p => p.kind === 'voice').map(p => `<div class="tk-voice"><span>🎤</span><audio controls preload="metadata" src="/api/tasks/photo/${p.id}"></audio>${delOk ? `<button type="button" class="sm tk-ph-del2" data-phdel="${p.id}">✕</button>` : ''}</div>`).join('');
+/** Запис голосового з мікрофона (або вибір аудіофайлу); повертає функцію, що віддає записи для відправки. */
+function voiceRecorder(box, maxCount = 3) {
+  const items = []; let rec = null, chunks = [], timer = null, t0 = 0, stream = null;
+  const MAX_SEC = 180;
+  const pickMime = () => { if (!window.MediaRecorder) return ''; for (const m of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']) { try { if (MediaRecorder.isTypeSupported(m)) return m; } catch (_) {} } return ''; };
+  const draw = () => {
+    const sec = rec ? Math.floor((Date.now() - t0) / 1000) : 0;
+    box.innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap">${rec
+        ? `<button type="button" class="danger sm" id="vstop">⏹ ${t('tk_voice_stop')}</button><span class="small red">⏺ ${t('tk_voice_recording')} ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</span>`
+        : (items.length < maxCount ? `<button type="button" class="sm" id="vrec">🎤 ${t('tk_voice_rec')}</button><label class="small mute" style="cursor:pointer;text-decoration:underline">${t('tk_voice_file')}<input type="file" accept="audio/*" style="display:none" id="vfile"></label>` : '')}</div>
+      ${items.map((it, i) => `<div class="tk-voice"><span>🎤</span><audio controls src="${it.url}"></audio><button type="button" class="sm" data-vi="${i}">✕</button></div>`).join('')}`;
+    if ($('#vrec', box)) $('#vrec', box).onclick = start;
+    if ($('#vstop', box)) $('#vstop', box).onclick = stop;
+    if ($('#vfile', box)) $('#vfile', box).onchange = e => { const f = e.target.files[0]; if (!f) return; if (f.size > 4 * 1024 * 1024) { toast(t('err_voice_big')); return; } items.push({ blob: f, mime: f.type || 'audio/mpeg', url: URL.createObjectURL(f) }); draw(); };
+    $$('[data-vi]', box).forEach(b => b.onclick = () => { items.splice(Number(b.dataset.vi), 1); draw(); });
+  };
+  const start = async () => {
+    const mime = pickMime();
+    if (!mime || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast(t('err_voice_unsupported')); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast(t('err_voice_mic')); return; }
+    chunks = []; rec = new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 48000 });
+    rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      stream.getTracks().forEach(tr => tr.stop()); clearInterval(timer);
+      const type = (rec.mimeType || mime).split(';')[0]; const blob = new Blob(chunks, { type });
+      if (blob.size) items.push({ blob, mime: type, url: URL.createObjectURL(blob) });
+      rec = null; draw();
+    };
+    rec.start(1000); t0 = Date.now(); draw();
+    timer = setInterval(() => { if (!rec) return; if ((Date.now() - t0) / 1000 >= MAX_SEC) stop(); else { const s = $('.red', box); if (s) { const sec = Math.floor((Date.now() - t0) / 1000); s.textContent = `⏺ ${t('tk_voice_recording')} ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; } } }, 500);
+  };
+  const stop = () => { if (rec && rec.state !== 'inactive') rec.stop(); };
+  draw();
+  const toB64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => bad(new Error(t('err_voice_unsupported'))); r.readAsDataURL(blob); });
+  return { recording: () => !!rec, stop, count: () => items.length, get: () => Promise.all(items.map(async it => ({ mime: it.mime, data: await toB64(it.blob) }))) };
+}
 const dPhotoThumbs = photos => (photos || []).map(p => `<span class="tk-ph-wrap"><img class="tk-ph" src="/api/deliveries/photo/${p.id}" data-ph="${p.id}" alt=""></span>`).join('');
 /** Вибір фото з попереднім переглядом; повертає функцію, що віддає стиснуті фото. */
 function photoPicker(box, { camera } = {}) {
@@ -1028,6 +1066,7 @@ async function myTasksBlock(box) {
       <div class="row"><b class="grow">${esc(x.text)}</b>${tkStatus(x)}</div>
       <div class="small mute">${esc(x.target_label)}${x.due ? ' · ' + t('tk_until', { t: x.due }) : ''} · ${esc(x.created_name)}</div>
       ${x.photos.some(p => p.kind === 'admin') ? `<div class="tk-phs">${photoThumbs(x.photos, 'admin')}</div>` : ''}
+      ${voiceList(x.photos)}
       ${x.photo_required && x.status === 'pending' ? `<div class="small" style="color:var(--blue);margin-top:4px">📷 ${t('tk_photo_required_badge')}</div>` : ''}
       ${x.status === 'pending' ? `<div class="tk-pick" style="margin-top:6px"></div><input class="tkc" maxlength="300" placeholder="${t('tk_comment_ph')}" style="width:100%;margin-top:6px">
         <div class="row" style="margin-top:6px"><button class="pri sm tkok">✓ ${t('tk_mark_done')}</button><button class="danger sm tkno">✕ ${t('tk_mark_failed')}</button></div><div class="tkerr"></div>`
@@ -1057,6 +1096,7 @@ function taskModal(task, done) {
     <label class="f"><span>${t('tk_due_opt')}</span><input type="time" id="tdue" value="${x.due || ''}"></label>
     <label class="f"><input type="checkbox" id="tpr" ${x.photo_required ? 'checked' : ''}> 📷 ${t('tk_require_photo')}</label>
     <div class="f"><span class="mute small">${t('tk_admin_photos')}</span><div class="tk-phs">${photoThumbs(x.photos, 'admin', true)}</div><div id="tpick"></div></div>
+    <div class="f"><span class="mute small">${t('tk_voice')}</span>${voiceList(x.photos, true)}<div id="tvoice"></div></div>
     <p class="small mute">${t('tk_help')}</p><div id="terr"></div>
     <div class="row end"><button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="tok">${t('save')}</button></div>`);
   let target = x.target;
@@ -1067,13 +1107,15 @@ function taskModal(task, done) {
   $('#tok', b).onclick = async () => {
     const body = { location_id: Number($('#tl', b).value), date: $('#td', b).value, target, slot: $('#ts', b).value, user_id: Number($('#tu', b).value), text: $('#tx', b).value, due: $('#tdue', b).value || null, photo_required: $('#tpr', b).checked };
     $('#tok', b).disabled = true;
-    try { body.photos = await picker.get(); } catch (e) { $('#tok', b).disabled = false; $('#terr', b).innerHTML = errBox(e); return; }
+    if (voice.recording()) { voice.stop(); await new Promise(r => setTimeout(r, 400)); }
+    try { body.photos = await picker.get(); body.voices = await voice.get(); } catch (e) { $('#tok', b).disabled = false; $('#terr', b).innerHTML = errBox(e); return; }
     try { if (task) await api('PUT', `/api/tasks/${task.id}`, body); else await api('POST', '/api/tasks', body); closeModal(); toast(t('saved')); done && done(); }
     catch (e) { $('#tok', b).disabled = false; $('#terr', b).innerHTML = errBox(e); }
   };
   const picker = photoPicker($('#tpick', b));
+  const voice = voiceRecorder($('#tvoice', b));
   bindPhotoView(b);
-  $$('[data-phdel]', b).forEach(btn => btn.onclick = async () => { if (!confirm(t('delete_q'))) return; await api('DELETE', `/api/tasks/photo/${btn.dataset.phdel}`); btn.closest('.tk-ph-wrap').remove(); });
+  $$('[data-phdel]', b).forEach(btn => btn.onclick = async () => { if (!confirm(t('delete_q'))) return; await api('DELETE', `/api/tasks/photo/${btn.dataset.phdel}`); (btn.closest('.tk-ph-wrap') || btn.closest('.tk-voice')).remove(); });
 }
 const TF = { loc: null, from: null, to: null, user: '', status: '' };
 async function pageTasks(el) {
@@ -1102,6 +1144,7 @@ async function pageTasks(el) {
         <div class="small">${ddmm(x.date)} ${t('dow_' + dow(x.date))} · ${esc(x.location)} · ${esc(x.target_label)}${x.recipients.length && x.target !== 'user' ? ' → ' + x.recipients.map(r => esc(r.name)).join(', ') : ''}${x.due ? ' · ' + t('tk_until', { t: x.due }) : ''}</div>
         ${x.photo_required ? `<div class="small" style="color:var(--blue)">📷 ${t('tk_photo_required_badge')}</div>` : ''}
         ${x.photos.some(p => p.kind === 'admin') ? `<div class="tk-phs">${photoThumbs(x.photos, 'admin')}</div>` : ''}
+        ${voiceList(x.photos)}
         ${x.status !== 'pending' ? `<div class="small">${x.status === 'done' ? '✓' : '✕'} ${esc(x.done_name)}, ${lts(x.done_at)}${x.result_comment ? ' — 💬 ' + esc(x.result_comment) : ''}</div>` : ''}
         ${x.photos.some(p => p.kind === 'proof') ? `<div class="small mute">${t('tk_proof_photos')}:</div><div class="tk-phs">${photoThumbs(x.photos, 'proof')}</div>` : ''}
         ${x.overdue ? `<div class="small red">! ${t('tk_overdue')}</div>` : ''}
