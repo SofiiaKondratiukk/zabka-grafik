@@ -83,6 +83,7 @@ const PAGES = {
   warnings: { fn: pageWarnings, admin: true }, shiftcards: { fn: pageShiftCards, admin: true }, reports: { fn: pageReports, admin: true }, workers: { fn: pageWorkers, admin: true },
   locations: { fn: pageLocations, owner: true }, months: { fn: pageMonths, admin: true }, audit: { fn: pageAudit, admin: true },
   settings: { fn: pageSettings }, notifications: { fn: pageNotifications },
+  mydocs: { fn: pageMyDocs }, docs: { fn: pageDocs, owner: true },
 };
 /* Вкладки згруповано: зверху — лише головні розділи, а всередині розділу — підвкладки.
    Старі адреси (#/workers, #/notes, #/audit …) працюють як і раніше — відкривають потрібну підвкладку. */
@@ -91,12 +92,13 @@ const NAV_GROUPS = [
   { k: 'schedule', items: ['schedule', 'disposition', 'vacation', 'avail'], label: () => t('nav_schedule') },
   { k: 'tasks', items: ['tasks', 'notes'], label: () => isAdmin() ? t('nav_tasks_notes') : null },
   { k: 'hours', items: ['reports', 'extratime', 'hours'], label: n => n > 1 ? t('nav_hours_reports') : null },
-  { k: 'settings', items: ['settings', 'workers', 'locations', 'audit'], label: () => t('nav_settings') },
+  { k: 'settings', items: ['settings', 'mydocs', 'workers', 'docs', 'locations', 'audit'], label: () => t('nav_settings') },
 ];
-const pageOk = k => { if (k === 'notes' && isAdmin()) return false; const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
+const pageOk = k => { if (k === 'mydocs' && isOwner()) return false; // адміністратор бачить свої документи у «Документи працівників»
+ if (k === 'notes' && isAdmin()) return false; const d = PAGES[k]; return d && !(d.admin && !isAdmin()) && !(d.owner && !isOwner()); };
 const navLabel = k => ({ home: t('nav_home'), schedule: t('nav_schedule'), disposition: t('nav_disposition'), shiftcards: t('nav_shiftcards'), vacation: t('nav_vacation'), avail: t('nav_avail'),
   tasks: t('nav_tasks'), notes: t('nav_notes'), hours: t('nav_hours'), extratime: '⏱ ' + t('nav_extratime'), reports: t('nav_reports'),
-  settings: t('nav_settings_general'), workers: t('nav_workers'), locations: t('nav_locations'), audit: t('nav_audit') })[k] || k;
+  settings: t('nav_settings_general'), mydocs: t('nav_mydocs'), docs: t('nav_docs'), workers: t('nav_workers'), locations: t('nav_locations'), audit: t('nav_audit') })[k] || k;
 function navGroupOf(page) { return NAV_GROUPS.find(g => g.items.includes(page)); }
 function navHtml(page) {
   const grp = k => { const g = NAV_GROUPS.find(x => x.k === k); const vis = g.items.filter(pageOk); if (!vis.length) return null;
@@ -696,6 +698,66 @@ async function pageAudit(el) {
 }
 
 // ---------------- SETTINGS ----------------
+// ---------------- ДОКУМЕНТИ ПРАЦІВНИКА (для аудиту) ----------------
+const DOC_KINDS = ['lotto', 'sanepid', 'spozywcza'];
+const docState = vu => { if (!vu) return ''; const d = today(); if (vu < d) return 'expired'; if (vu <= addDays(d, 30)) return 'soon'; return 'ok'; };
+const docDate = vu => vu ? `<span class="doc-vu doc-${docState(vu)}">${t('doc_valid_until')} ${ddmm(vu)}.${vu.slice(0, 4)}${docState(vu) === 'expired' ? ' · ' + t('doc_expired') : docState(vu) === 'soon' ? ' · ' + t('doc_soon') : ''}</span>` : '';
+/** Документи однієї людини: перегляд, додавання файлів, дата «дійсний до», логін Spożywcza Pro. */
+async function docsPanel(box, uid) {
+  const r = await api('GET', `/api/docs/${uid}`);
+  const reload = () => docsPanel(box, uid);
+  box.innerHTML = r.kinds.map(k => `<div class="card doc-card" data-kind="${k.kind}">
+      <div class="row"><h2 class="grow" style="margin:0">${t('doc_' + k.kind)}</h2>${docDate(k.info.valid_until)}</div>
+      <p class="small mute" style="margin:4px 0 8px">${t('doc_' + k.kind + '_help')}</p>
+      ${k.kind === 'spozywcza' ? `<label class="f"><span>${t('doc_login')}</span><input class="dlogin" maxlength="120" autocomplete="off" value="${esc(k.info.login || '')}" placeholder="${t('doc_login_ph')}"></label>` : ''}
+      <div class="doc-files">${k.files.map(f => `<div class="doc-file">${/^image\//.test(f.mime) ? `<img src="/api/docs/file/${f.id}" data-docimg="${f.id}" alt="">` : `<a class="doc-pdf" href="/api/docs/file/${f.id}" target="_blank" rel="noopener">📄</a>`}
+          <a class="small doc-name" href="/api/docs/file/${f.id}" target="_blank" rel="noopener">${esc(f.name || '')}</a><span class="small mute">${lts(f.created_at)}</span>
+          <button type="button" class="sm" data-docdel="${f.id}" title="${t('delete')}">✕</button></div>`).join('') || `<p class="small mute">${t('doc_none')}</p>`}</div>
+      <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px">
+        <label class="tk-ph-add">＋ ${t('doc_add')}<input type="file" class="dfile" accept="image/*,application/pdf" multiple style="display:none"></label>
+        ${k.kind !== 'spozywcza' ? `<label class="small">${t('doc_valid_until')} <input type="date" class="dvu" value="${k.info.valid_until || ''}"></label>` : ''}
+        <span class="grow"></span><button type="button" class="pri sm dsave">${t('save')}</button></div><div class="derr"></div></div>`).join('')
+    + `<p class="small mute">🔒 ${t('doc_privacy')}</p>`;
+  $$('img[data-docimg]', box).forEach(img => img.onclick = () => window.open(img.src, '_blank'));
+  $$('[data-docdel]', box).forEach(b => b.onclick = async () => { if (!confirm(t('delete_q'))) return; try { await api('DELETE', `/api/docs/file/${b.dataset.docdel}`); toast(t('saved')); reload(); } catch (e) { toast(e.message); } });
+  $$('.doc-card', box).forEach(card => {
+    const kind = card.dataset.kind; const k = r.kinds.find(x => x.kind === kind);
+    $('.dfile', card).onchange = async e => {
+      const files = [...e.target.files]; e.target.value = '';
+      try {
+        for (const f of files) {
+          let mime = f.type || '', data;
+          if (/^image\//.test(mime) && !/heic|heif/.test(mime)) { const c = await compressPhoto(f, 2000, 0.85); mime = c.mime; data = c.data; }
+          else data = await new Promise((ok, bad) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.onerror = () => bad(new Error(t('err_doc_type'))); fr.readAsDataURL(f); });
+          await api('POST', `/api/docs/${uid}/file`, { kind, name: f.name, mime, data });
+        }
+        toast(t('saved')); reload();
+      } catch (er) { $('.derr', card).innerHTML = errBox(er); }
+    };
+    $('.dsave', card).onclick = async () => {
+      try { await api('PUT', `/api/docs/${uid}/info`, { kind, valid_until: $('.dvu', card) ? $('.dvu', card).value : k.info.valid_until, login: $('.dlogin', card) ? $('.dlogin', card).value : k.info.login, note: k.info.note }); toast(t('saved')); reload(); }
+      catch (er) { $('.derr', card).innerHTML = errBox(er); }
+    };
+  });
+}
+async function pageMyDocs(el) {
+  el.innerHTML = `<h1>${t('nav_mydocs')}</h1><p class="small mute">${t('doc_intro')}</p><div id="docsbox"><div class="loading">…</div></div>`;
+  await docsPanel($('#docsbox', el), S.me.user.id);
+}
+async function pageDocs(el) {
+  const list = await api('GET', '/api/docs-summary');
+  const cell = (x, kind) => { const st = docState(x.valid_until); const has = kind === 'spozywcza' ? x.login || x.files : x.files;
+    return `<td class="doc-c ${st === 'expired' ? 'doc-c-bad' : !has ? 'doc-c-none' : st === 'soon' ? 'doc-c-soon' : 'doc-c-ok'}">${has ? '✓' : '—'}${kind === 'spozywcza' && x.login ? ` <span class="small">${t('doc_login_short')}</span>` : ''}${x.files && kind !== 'spozywcza' ? ` <span class="small mute">(${x.files})</span>` : ''}${x.valid_until ? `<div class="small">${t('doc_until_short')} ${ddmm(x.valid_until)}.${x.valid_until.slice(2, 4)}</div>` : ''}</td>`; };
+  el.innerHTML = `<h1>${t('nav_docs')}</h1><p class="small mute">${t('doc_admin_intro')}</p>
+    <div class="card" style="overflow-x:auto"><table class="doc-tbl"><thead><tr><th>${t('worker')}</th>${DOC_KINDS.map(k => `<th>${t('doc_' + k + '_short')}</th>`).join('')}</tr></thead>
+    <tbody>${list.map(u => `<tr data-u="${u.id}"><td><a href="#" class="docu">${esc(u.name)}</a></td>${DOC_KINDS.map(k => cell(u.kinds[k], k)).join('')}</tr>`).join('')}</tbody></table></div>`;
+  $$('tr[data-u]', el).forEach(tr => tr.onclick = async e => {
+    e.preventDefault(); const u = list.find(x => x.id === Number(tr.dataset.u));
+    const m = modal(`<h2>${t('nav_docs')}: ${esc(u.name)}</h2><div id="docsm"><div class="loading">…</div></div>`, true);
+    await docsPanel($('#docsm', m), u.id);
+    $('#modal .modal-x').onclick = () => { closeModal(); $('#modal .modal-x').onclick = closeModal; pageDocs(el); };
+  });
+}
 async function pageSettings(el) {
   const u = S.me.user;
   const cats = ['schedule', 'shift', 'decision', 'money', 'avail', 'task', 'note', 'request', 'reminder'];

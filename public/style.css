@@ -461,3 +461,15 @@ td.ct-edit.ct-pressing{background:#e8f3ec;transition:background 1s}
 /* ---- голосові до завдань ---- */
 .tk-voice{display:flex;align-items:center;gap:8px;margin:6px 0}
 .tk-voice audio{flex:1;min-width:0;max-width:360px;height:36px}
+
+/* ---- документи працівника ---- */
+.doc-files{display:flex;flex-direction:column;gap:6px}
+.doc-file{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.doc-file img{width:56px;height:56px;object-fit:cover;border-radius:8px;cursor:pointer;flex:none}
+.doc-pdf{width:56px;height:56px;display:flex;align-items:center;justify-content:center;font-size:28px;background:#f4f6f4;border-radius:8px;text-decoration:none;flex:none}
+.doc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-vu{font-size:12px;padding:3px 8px;border-radius:999px;background:#eef6f0;color:#1f7a3e;white-space:nowrap}
+.doc-vu.doc-soon{background:#fff1d6;color:#9a5b00}.doc-vu.doc-expired{background:#fde2e2;color:#b42318}
+table.doc-tbl{width:100%;border-collapse:collapse}table.doc-tbl th,table.doc-tbl td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+table.doc-tbl tr[data-u]{cursor:pointer}table.doc-tbl tr[data-u]:hover{background:#f7f9f7}
+.doc-c-ok{color:#1f7a3e}.doc-c-none{color:var(--mute)}.doc-c-soon{background:#fff8e6}.doc-c-bad{background:#fdecec;color:#b42318}

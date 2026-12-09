@@ -703,6 +703,7 @@ require('./userdel').register(app, { wrap, bad, forbid, hash, loginKey });
 require('./raterule').register(app, { wrap, bad, forbid }); // особлива ставка за доставку під час зміни
 require('./training').register(app, { wrap, bad, forbid, notify, tFor }); // навчання в графіку // повне видалення працівника (дані лишаються)
 require('./budget').register(app, { wrap, bad, forbid }); // бюджет: дохід адміністраторів, видатки, надходження
+require('./docs').register(app, { wrap, bad, forbid }); // документи працівника для аудиту (бачать лише він і адміністратори)
 require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js
 
