@@ -901,10 +901,21 @@ function fitAvail(e, date, s, en) {
 /** Після вибору працівника в клітинці (комп'ютер): якщо час ще стандартний — підставити час із диспозиції. */
 function autoFitCell(c, avail) {
   const sl = c.dataset.slot; if (!avail || sl === 'dl' || !$('.st', c)) return;
-  const uid = $('.who', c).value; if (!uid) return;
-  const e = (avail[uid] || {})[c.dataset.date]; if (!e || e.kind === 'all') return;
+  const sel = $('.who', c); const uid = sel.value;
+  const defOpt = [...sel.options].find(o => o.defaultSelected);
+  const prev = sel.dataset.prev != null ? sel.dataset.prev : (defOpt ? defOpt.value : ''); sel.dataset.prev = uid;
   const [ds, de] = DEF(c.dataset.date, sl);
   const st = $('.st', c), en = $('.en', c);
+  // заміна людини: якщо час був підставлений з доступності попередньої (напр. «від 17:30») — повернути стандартний
+  if (prev && prev !== uid) {
+    const pe = (avail[prev] || {})[c.dataset.date];
+    if (pe && pe.kind !== 'all') { const [ps, pn] = fitAvail(pe, c.dataset.date, ds, de);
+      if ((ps !== ds || pn !== de) && parseHM(st.value) === ps && parseHM(en.value) === pn) {
+        if (ps !== ds) { st.value = hm(ds); st.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (pn !== de) { en.value = hm(de); en.dispatchEvent(new Event('change', { bubbles: true })); } } }
+  }
+  if (!uid) return;
+  const e = (avail[uid] || {})[c.dataset.date]; if (!e || e.kind === 'all') return;
   if (parseHM(st.value) !== ds || parseHM(en.value) !== de) return; // час уже змінювали вручну
   const [ns, ne] = fitAvail(e, c.dataset.date, ds, de);
   if (ns === ds && ne === de) return;
@@ -1814,18 +1825,25 @@ async function pageScheduleMobile(el, mode) {
     const [locId, date, sl] = k.split('|'); const d = data.find(x => String(x.loc.id) === locId); const day = d.v.days.find(x => x.date === date);
     const c = st[k]; const [ds, de] = DEF(date, sl);
     const k1 = `${locId}|${date}|s1`, k2 = `${locId}|${date}|s2`;
-    const defS = c.start ?? (sl === 's2' && st[k1] && st[k1].user_id ? st[k1].end : ds);
-    const defE = c.end ?? (sl === 's1' && st[k2] && st[k2].user_id ? st[k2].start : de);
+    // стандартний час клітинки; межа з сусідньою зміною рахується, лише якщо сусід не підлаштований під цю людину
+    const baseS = sl === 's2' && st[k1] && st[k1].user_id && !(c.user_id && st[k1].end === c.start) ? st[k1].end : ds;
+    const baseE = sl === 's1' && st[k2] && st[k2].user_id && !(c.user_id && st[k2].start === c.end) ? st[k2].start : de;
+    const defS = c.start ?? baseS, defE = c.end ?? baseE;
+    // час поточної людини підставлено з її доступності (напр. «від 17:30»)? тоді для іншої людини почати зі стандартного
+    const prevFit = (() => { if (!c.user_id || sl === 'dl' || !d.v.avail) return false; const pe = (d.v.avail[c.user_id] || {})[date];
+      if (!pe || pe.kind === 'all') return false; const [ps, pn] = fitAvail(pe, date, baseS, baseE); return (ps !== baseS || pn !== baseE) && ps === defS && pn === defE; })();
     const { byDay } = dupInfo();
     const busy = uid => (byDay[date + ':' + uid] || []).filter(x => x.k !== k && !(x.ln === d.loc.name && (x.sl === 'dl') !== (sl === 'dl'))).map(x => x.where);
-    const groups = { full: [], partial: [], none: [], no: [] };
-    for (const u of d.workers) { const e = d.v.avail ? (d.v.avail[u.id] || {})[date] : null; groups[d.v.avail ? avCoverage(e, date, sl === 'dl' ? null : defS, sl === 'dl' ? null : defE) : 'none'].push({ u, e }); }
+    // порядок: можуть → частково → не заповнили / не можуть → уже записані цього дня (у самому низу)
+    const groups = { full: [], partial: [], none: [], no: [], busy: [] };
+    for (const u of d.workers) { const e = d.v.avail ? (d.v.avail[u.id] || {})[date] : null; const g = d.v.avail ? avCoverage(e, date, sl === 'dl' ? null : baseS, sl === 'dl' ? null : baseE) : 'none';
+      (busy(u.id).length && c.user_id !== u.id ? groups.busy : groups[g]).push({ u, e, g }); }
     const icon = { full: '', partial: '', none: '', no: '' };
-    const btn = ({ u, e }, g) => { const b = busy(u.id); return `<button type="button" class="pk pk-${g} ${c.user_id === u.id ? 'on' : ''} ${b.length ? 'pk-busy' : ''}" data-u="${u.id}"><span>${esc(u.name)}</span>${(g === 'partial' || g === 'no') && e ? `<small>${esc(avDesc(e))}</small>` : ''}${b.length ? `<small class="red">${esc(t('dup_already', { where: b.join(', ') }))}</small>` : ''}</button>`; };
+    const btn = ({ u, e, g: g0 }, g) => { const b = busy(u.id); if (g === 'busy') g = g0; return `<button type="button" class="pk pk-${g} ${c.user_id === u.id ? 'on' : ''} ${b.length ? 'pk-busy' : ''}" data-u="${u.id}"><span>${esc(u.name)}</span>${(g === 'partial' || g === 'no') && e ? `<small>${esc(avDesc(e))}</small>` : ''}${b.length ? `<small class="red">${esc(t('dup_already', { where: b.join(', ') }))}</small>` : ''}</button>`; };
     const body = modal(`<h2 style="margin:0 0 2px">${t('dow_full_' + dow(date))} ${ddmm(date)} · ${slotName(sl)}</h2><p class="small mute" style="margin:0 0 8px">${esc(d.loc.name)}</p>
       ${sl !== 'dl' ? `<div class="row pk-times"><label>${t('start')} <input type="time" id="pks" value="${hm(defS)}"></label><label>${t('end')} <input type="time" id="pke" value="${hm(defE)}"></label>${c.user_id ? `<button class="pri sm" id="pkok">✓ ${t('mob_time_ok')}</button>` : ''}</div>` : ''}
       <div class="pk-list"><button type="button" class="pk ${!c.user_id ? 'on' : ''}" data-u=""><span>— ${t('nobody')}</span></button>
-      ${['full', 'partial', 'none', 'no'].filter(g => groups[g].length).map(g => `<div class="pk-g pk-g-${g}">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}
+      ${['full', 'partial', 'none', 'no', 'busy'].filter(g => groups[g].length).map(g => `<div class="pk-g pk-g-${g}">${t('av_g_' + g)}</div>${groups[g].map(x => btn(x, g)).join('')}`).join('')}
       ${admin ? `<button type="button" class="sm" id="pkguest" style="margin-top:6px">+ ${t('guest_btn')}</button><div id="pkglist"></div>` : ''}</div>
       ${c.cancelled ? `<div class="warnbox small" style="margin-top:8px">✕ ${t('mob_cancelled_hint')}</div>` : ''}
       <div class="row" style="margin-top:10px">${d.v.status === 'published' && c.id && st[k].user_id && sl !== 'dl' ? `<button class="sm" id="pkfact">${t('fact')}</button>` : ''}
@@ -1836,8 +1854,10 @@ async function pageScheduleMobile(el, mode) {
       ${trLines(day, sl, !day.closed)}`);
     const apply = (uid, fit) => {
       let s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
+      // інша людина, а час лишився з доступності попередньої — повернути стандартний час зміни
+      if (uid && Number(uid) !== c.user_id && prevFit && s === defS && en === defE) { s = baseS; en = baseE; }
       // час ще не змінювали — підставити час із диспозиції (напр. «від 17:30»)
-      if (fit && uid && sl !== 'dl' && d.v.avail && s === defS && en === defE) {
+      if (fit && uid && sl !== 'dl' && d.v.avail && ((s === defS && en === defE) || (s === baseS && en === baseE))) {
         const e = (d.v.avail[uid] || {})[date];
         if (e && e.kind !== 'all') { const [ns, ne] = fitAvail(e, date, s, en); if (ns !== s || ne !== en) { s = ns; en = ne; toast(t('av_autofit', { name: (d.workers.find(w => w.id === Number(uid)) || {}).name || '', time: `${hm(s)}–${hm(en)}` })); } }
       }

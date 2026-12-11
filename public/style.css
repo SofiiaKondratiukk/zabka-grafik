@@ -445,7 +445,7 @@ nav.subtabs a.on{color:var(--acc);font-weight:600;border-bottom-color:var(--acc)
 .pk.pk-full.on,.pk.pk-partial.on,.pk.pk-no.on{border-color:var(--acc);border-width:2px}
 .pk-g{display:flex;align-items:center;gap:6px}
 .pk-g::before{content:'';width:10px;height:10px;border-radius:50%;background:#d5d9d6;flex:none}
-.pk-g-full::before{background:#3aa55a}.pk-g-partial::before{background:#f0a030}.pk-g-no::before{background:#d94b4b}
+.pk-g-busy::before{background:#7a7f7c}.pk-g-full::before{background:#3aa55a}.pk-g-partial::before{background:#f0a030}.pk-g-no::before{background:#d94b4b}
 option.avo-full{background:#d6f0dc}option.avo-partial{background:#ffe3b0}option.avo-no{background:#fbd5d5}
 select.who.who-full{background-color:#d6f0dc;border-color:#8fcf9f}
 select.who.who-partial{background-color:#ffe3b0;border-color:#f2b65a}
