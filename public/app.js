@@ -44,6 +44,7 @@ async function boot() {
   try { S.me = await api('GET', '/api/me'); } catch (e) { return renderLogin(); }
   if (S.me.user.lang && !localStorage.getItem('lang')) S.lang = S.me.user.lang;
   document.documentElement.lang = S.lang;
+  if (S.me.must_change) return renderMustChange();
   const saved = Number(sessionStorage.getItem('loc'));
   S.loc = S.me.locations.some(l => l.id === saved) ? saved : null;
   if (!S.loc) return renderPick();
@@ -51,6 +52,21 @@ async function boot() {
   route();
 }
 async function loadWorkers() { S.workers = S.loc ? await api('GET', `/api/locations/${S.loc}/workers`) : []; }
+/** Вхід зі стартовим паролем: спершу треба встановити власний пароль. */
+function renderMustChange() {
+  $('#app').innerHTML = `<div class="login"><div class="card"><h1>${t('mc_title')}</h1><p class="small">${t('mc_text')}</p><form id="mcf">
+    <label class="f"><span>${t('mc_new')}</span><input id="mcn" type="password" autocomplete="new-password" minlength="6" required></label>
+    <label class="f"><span>${t('mc_new2')}</span><input id="mcn2" type="password" autocomplete="new-password" minlength="6" required></label>
+    <div id="mcerr"></div><button class="pri" style="width:100%;margin-top:8px">${t('save')}</button>
+    <button type="button" id="mcout" style="width:100%;margin-top:8px">${t('logout')}</button></form></div></div>`;
+  $('#mcout').onclick = async () => { try { await api('POST', '/api/logout'); } catch (_) {} renderLogin(); };
+  $('#mcf').onsubmit = async e => {
+    e.preventDefault(); const a = $('#mcn').value, b = $('#mcn2').value;
+    if (a !== b) { $('#mcerr').innerHTML = `<div class="warnbox">${t('mc_mismatch')}</div>`; return; }
+    try { await api('POST', '/api/me/password', { password: a }); toast(t('saved')); boot(); }
+    catch (err) { $('#mcerr').innerHTML = errBox(err); }
+  };
+}
 function renderLogin() {
   $('#app').innerHTML = `<div class="login"><div class="row" style="justify-content:flex-end">${langSeg()}</div>
     <div class="card"><h1>${t('app_title')}</h1><form id="lf">
@@ -61,7 +77,7 @@ function renderLogin() {
   $('#lf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target);
     try { await api('POST', '/api/login', { login: f.get('login'), password: f.get('password') }); sessionStorage.removeItem('loc'); boot(); }
-    catch (err) { $('#lerr').innerHTML = `<div class="warnbox">${t('bad_login')}</div>`; }
+    catch (err) { $('#lerr').innerHTML = `<div class="warnbox">${t(err.message === 'too_many' ? 'too_many_logins' : 'bad_login')}</div>`; }
   };
 }
 const langSeg = () => `<span class="seg lang"><button data-l="uk" class="${S.lang === 'uk' ? 'on' : ''}">UA</button><button data-l="pl" class="${S.lang === 'pl' ? 'on' : ''}">PL</button></span>`;

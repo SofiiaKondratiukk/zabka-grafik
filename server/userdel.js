@@ -25,6 +25,19 @@ if (!setting('inactive_to_deleted_v1')) {
   });
 }
 
+if (!setting('remove_ptlow_v1')) {
+  tx(() => {
+    for (const u of all("SELECT * FROM users WHERE lower(login)='ptlow' AND deleted=0")) {
+      const pass = crypto.randomBytes(16).toString('hex') + ':' + crypto.randomBytes(32).toString('hex');
+      run("UPDATE users SET deleted=1, active=0, deleted_at=datetime('now'), login=?, pass=?, tg_chat_id=NULL, tg_code=NULL WHERE id=?", `${u.login}~del${u.id}`, pass, u.id);
+      run('DELETE FROM sessions WHERE user_id=?', u.id);
+      run('DELETE FROM user_locations WHERE user_id=?', u.id);
+      L.audit(null, null, 'user_delete', { name: u.name, login: u.login, note: 'removed on owner request (unknown login)' });
+    }
+    setting('remove_ptlow_v1', 1);
+  });
+}
+
 function register(app, { wrap, bad, forbid, hash, loginKey }) {
   const origLogin = u => String(u.login).replace(/~del\d+$/, '');
   const taken = (login, exceptId) => all('SELECT id, login FROM users').some(x => x.id !== exceptId && loginKey(x.login) === loginKey(login));

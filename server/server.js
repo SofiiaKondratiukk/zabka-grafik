@@ -38,6 +38,18 @@ const loginKey = s => normLogin(s).toLocaleLowerCase('uk');
 const LOGIN_RE = /^[\p{L}\p{N}._\- ]{2,32}$/u;
 const findByLogin = (login, exceptId) => all('SELECT * FROM users').find(u => u.id !== exceptId && loginKey(u.login) === loginKey(login));
 
+// Стартовий пароль: у коді лише його хеш. Хто входить зі стартовим паролем — мусить одразу встановити власний.
+const DEFAULT_PW_HASHES = ['zg-default-v1:f8329ef27681a16335003e603c6239b855f7150d616f38b847ab280dd9400099'];
+const isDefaultPwText = pw => (!!process.env.INITIAL_PASSWORD && pw === process.env.INITIAL_PASSWORD) || DEFAULT_PW_HASHES.some(h => { try { return checkPw(pw, h); } catch (_) { return false; } });
+if (!all('PRAGMA table_info(users)').some(c => c.name === 'must_change')) run('ALTER TABLE users ADD COLUMN must_change INTEGER NOT NULL DEFAULT 0');
+// один раз: вийти з усіх пристроїв, щоб кожен увійшов знову і стартовий пароль було помічено
+if (!setting('sessions_reset_sec1')) { run('DELETE FROM sessions'); setting('sessions_reset_sec1', 1); }
+const MUST_CHANGE_OK = new Set(['/me', '/me/password', '/logout', '/version']);
+// Захист від підбору пароля: 8 невдалих спроб на логін або 30 з однієї адреси — пауза 15 хв
+const failLog = new Map();
+const clientIp = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+const tooMany = keys => { const now = Date.now(); return keys.some(([k, lim]) => { const a = (failLog.get(k) || []).filter(x => now - x < 15 * 60 * 1000); failLog.set(k, a); return a.length >= lim; }); };
+const noteFail = keys => { const now = Date.now(); for (const [k] of keys) failLog.set(k, (failLog.get(k) || []).concat(now)); };
 function auth(req, res, next) {
   const token = cookie(req, 'sid') || (req.headers.authorization || '').replace(/^Bearer /, '');
   const s = token && get('SELECT * FROM sessions WHERE token=?', token);
@@ -45,6 +57,7 @@ function auth(req, res, next) {
   if (!u) return res.status(401).json({ error: 'unauthorized' });
   req.user = u;
   req.t = (k, p) => tr(u.lang || 'uk', k, p);
+  if (u.must_change && !MUST_CHANGE_OK.has(req.path)) return res.status(403).json({ error: req.t('must_change_pw') });
   next();
 }
 const memberOf = (user, locId) => L.isAdminUser(user) || L.isAdmin(user, locId) || !!get('SELECT 1 FROM user_locations WHERE user_id=? AND location_id=?', user.id, locId);
@@ -61,11 +74,15 @@ app.post('/api/login', wrap((req, res) => {
   const { login, password } = req.body || {};
   // усі активні користувачі з таким логіном (без урахування регістру); пароль перевіряється для кожного
   const pw = String(password || '');
+  const keys = [['l:' + loginKey(login), 8], ['ip:' + clientIp(req), 30]];
+  if (tooMany(keys)) throw new HttpError(429, 'too_many');
   const u = all('SELECT * FROM users WHERE active=1').filter(x => loginKey(x.login) === loginKey(login)).find(x => checkPw(pw, x.pass));
-  if (!u) throw new HttpError(401, 'bad_login');
+  if (!u) { noteFail(keys); throw new HttpError(401, 'bad_login'); }
+  if (isDefaultPwText(pw)) run('UPDATE users SET must_change=1 WHERE id=?', u.id);
   const token = crypto.randomBytes(24).toString('hex');
   run('INSERT INTO sessions(token,user_id) VALUES(?,?)', token, u.id);
-  res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 90}`);
+  const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('Set-Cookie', `sid=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 90}${secure}`);
   return { ok: true };
 }));
 app.use('/api', auth);
@@ -73,7 +90,7 @@ app.post('/api/logout', wrap((req, res) => { run('DELETE FROM sessions WHERE tok
 
 app.get('/api/me', wrap(req => {
   const locs = L.locationsFor(req.user).map(l => ({ ...l, is_admin: L.isAdmin(req.user, l.id), admin_name: L.userName(l.admin_id), deputy_name: L.userName(l.deputy_id) }));
-  return { user: safeUser(req.user), locations: locs, can_rates: L.canRates(req.user), unread: get('SELECT count(*) c FROM notifications WHERE user_id=? AND read=0', req.user.id).c,
+  return { must_change: !!req.user.must_change, user: safeUser(req.user), locations: locs, can_rates: L.canRates(req.user), unread: get('SELECT count(*) c FROM notifications WHERE user_id=? AND read=0', req.user.id).c,
     reports: require('./reportembed').menuFor(locs.map(l => l.id)),
     expired: require('./przecena').menuExpired(locs.map(l => l.id)),
     tg: { enabled: tgEnabled(), bot: getBotUsername(), configured: require('./telegram').status().configured }, now: L.warsawNow() };
@@ -81,9 +98,11 @@ app.get('/api/me', wrap(req => {
 app.post('/api/me/lang', wrap(req => { const lang = req.body.lang === 'pl' ? 'pl' : 'uk'; run('UPDATE users SET lang=? WHERE id=?', lang, req.user.id); return { ok: true }; }));
 app.post('/api/me/password', wrap(req => {
   const { old, password } = req.body;
-  if (!checkPw(String(old || ''), req.user.pass)) bad(req.t('err_old_password'));
+  if (!req.user.must_change && !checkPw(String(old || ''), req.user.pass)) bad(req.t('err_old_password'));
   if (!password || String(password).length < 6) bad(req.t('err_password_short'));
-  run('UPDATE users SET pass=? WHERE id=?', hash(String(password)), req.user.id);
+  if (isDefaultPwText(String(password))) bad(req.t('err_password_default'));
+  run('UPDATE users SET pass=?, must_change=0 WHERE id=?', hash(String(password)), req.user.id);
+  run('DELETE FROM sessions WHERE user_id=? AND token<>?', req.user.id, cookie(req, 'sid') || ''); // вийти з інших пристроїв
   return { ok: true };
 }));
 app.post('/api/me/notify', wrap(req => { run('UPDATE users SET notify=? WHERE id=?', JSON.stringify(req.body || {}), req.user.id); return { ok: true }; }));
