@@ -804,7 +804,7 @@ async function pageSettings(el) {
 // ---------------- NOTIFICATIONS ----------------
 async function pageNotifications(el) {
   const list = await api('GET', '/api/notifications');
-  el.innerHTML = `<h1>${t('notifications')}</h1><div class="card list">${list.map(n => `<div class="item"><div class="grow ${n.read ? 'mute' : ''}">${n.read ? '' : '● '}${esc(n.text)}<br><span class="small mute">${lts(n.created_at)}</span></div></div>`).join('') || `<p class="mute">${t('no_data')}</p>`}</div>`;
+  el.innerHTML = `<h1>${t('notifications')}</h1><div class="card list">${list.map(n => `<div class="item"><div class="grow ${n.read ? 'mute' : ''}">${n.read ? '' : '● '}<span style="white-space:pre-line">${esc(n.text)}</span><br><span class="small mute">${lts(n.created_at)}</span></div></div>`).join('') || `<p class="mute">${t('no_data')}</p>`}</div>`;
   if (list.some(n => !n.read)) { await api('POST', '/api/notifications/read'); S.me.unread = 0; const bd = $('#bell .badge'); if (bd) bd.remove(); }
 }
 

@@ -318,7 +318,23 @@ app.put('/api/schedule/:loc', wrap(req => {
   if (req.body.publish && !wasPublished) {
     for (const u of members) { const tt = tFor(u); notify(u, tt('n_published', { loc: loc.name, week }), 'schedule'); }
   } else if (wasPublished) {
-    for (const u of affected) { const tt = tFor(u); notify(u, tt('n_shift_changed', { loc: loc.name, week }), 'shift'); }
+    // графік уже опублікований: кожному, кого торкнулась зміна, — що саме змінилося (додано / знято / інший час)
+    const per = {}; const add = (uid, kind, a, b) => (per[uid] = per[uid] || []).push({ kind, a, b });
+    for (const { ex, inc } of changed) {
+      const exU = ex && ex.user_id, inU = inc.user_id;
+      if (exU && exU !== inU) add(exU, 'del', ex);
+      if (inU && exU !== inU) add(inU, 'add', inc);
+      if (inU && exU === inU) add(inU, 'time', ex, inc);
+    }
+    const lbl = (s, tt) => `${tt('dow_' + L.dow(s.date))} ${s.date.slice(8, 10)}.${s.date.slice(5, 7)} · ${tt('slot_' + s.slot)}${L.TIMED.includes(s.slot) && s.start != null ? ' ' + L.hm(s.start) + '–' + L.hm(s.end) : ''}`;
+    for (const u of affected) {
+      const tt = tFor(u); const list = (per[u] || []).sort((x, y) => (x.a.date + x.a.slot).localeCompare(y.a.date + y.a.slot));
+      if (!list.length) { notify(u, tt('n_shift_changed', { loc: loc.name, week }), 'shift'); continue; }
+      const lines = list.map(x => x.kind === 'add' ? '➕ ' + tt('n_chg_add') + ': ' + lbl(x.a, tt)
+        : x.kind === 'del' ? '➖ ' + tt('n_chg_del') + ': ' + lbl(x.a, tt)
+        : '🕐 ' + tt('n_chg_time') + ': ' + lbl(x.a, tt) + ' → ' + L.hm(x.b.start) + '–' + L.hm(x.b.end));
+      notify(u, tt('n_shift_changed_list', { loc: loc.name }) + '\n' + lines.join('\n'), 'shift');
+    }
   }
   return weekView(locId, week, req.user);
 }));
