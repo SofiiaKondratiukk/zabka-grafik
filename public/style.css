@@ -52,7 +52,7 @@ table.t th,table.t td{border-bottom:1px solid var(--line);padding:6px 8px;text-a
 table.t th{background:var(--acc2);font-weight:600;position:sticky;top:0;min-width:44px}
 .rep table.t{font-size:12.5px}.rep table.t th,.rep table.t td{padding:5px 6px}
 table.t td.n{text-align:right;white-space:nowrap}
-table.t tr.sun td{background:var(--amber)}
+/* неділі не підсвічуються */
 table.t tr.warn td{background:var(--redbg);color:var(--red)}
 table.t tr.diff td{background:var(--orange)}
 table.t tr.total td,table.t tr.bold td{font-weight:700;background:var(--bg)}
@@ -116,7 +116,7 @@ table.avtable td.avcell:hover{outline:2px solid var(--acc);outline-offset:-2px}
 .avbtns button{padding:8px 6px;font-size:13.5px}
 .avbtns button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .avtimes label{display:flex;gap:6px;align-items:center}
-.sunbox{border-color:#e6cf6a}
+
 
 /* урлоп */
 :root{--vfree:#e3f4e7;--vbusy:#f9d3d3;--vpend:#fff0b3;--vmine:#d6e6fb}
@@ -162,7 +162,7 @@ table.ct td.ctc{height:42px}
 table.ct td.ctc small{display:block;color:var(--mute);font-size:10.5px}
 table.ct td.ct-edit{cursor:pointer}
 table.ct td.ct-edit:active{background:var(--acc2)}
-table.ct tr.sun td,table.ct tr.sun th{background:var(--amber)}
+
 table.ct tr.today th.ct-day{box-shadow:inset 3px 0 0 var(--acc)}
 table.ct td.ct-mine{background:var(--acc)!important;color:#fff;font-weight:600}
 table.ct td.ct-mine small{color:#e8f5e9}
@@ -277,7 +277,7 @@ table.ct td.ct-mine small.split-m{color:#e8f5e9}
   table.schc thead th{position:sticky;top:0;z-index:2}
   table.schc td.day{background:var(--card);vertical-align:top;min-width:96px}
   table.schc td.day .dn{display:block;font-size:15px}
-  table.schc tr.sun td.day{background:var(--amber)} table.schc tr.sat td.day{background:var(--orange)}
+
   table.schc tbody tr td{border-bottom:2px solid var(--line)}
   table.schc tr.today td{box-shadow:inset 0 3px 0 var(--acc),inset 0 -3px 0 var(--acc)}
   table.schc tr.today td.day{box-shadow:inset 4px 0 0 var(--acc),inset 0 3px 0 var(--acc),inset 0 -3px 0 var(--acc)}
