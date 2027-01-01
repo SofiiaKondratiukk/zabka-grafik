@@ -501,7 +501,7 @@ app.get('/api/requests', wrap(req => {
   return rows.map(r => ({ ...r, data: JSON.parse(r.data || '{}'), user_name: L.userName(r.user_id), decided_name: L.userName(r.decided_by), location: locName(r.location_id), desc: describeRequest(r, req.t) }));
 }));
 app.post('/api/requests', wrap(req => {
-  const b = req.body; const t = req.t; const locId = Number(b.location_id);
+  const b = req.body; const t = req.t; let locId = Number(b.location_id);
   needMember(req, locId);
   if (!REQ_TYPES.includes(b.type)) bad('type');
   const data = {}; let date = b.date || null; let shiftId = num(b.shift_id);
@@ -526,6 +526,12 @@ app.post('/api/requests', wrap(req => {
     if (!b.comment || !String(b.comment).trim()) bad(t('err_comment_required'));
   }
   if (!date) bad(t('err_required'));
+  // додатковий час / навчання: якщо цього дня людина працювала не на вибраній у застосунку локації, а на іншій (одній) —
+  // запит іде туди, де була зміна (тоді й години, й оплата записуються на правильну локацію, а підтверджує її адміністратор)
+  if (['extra', 'training'].includes(b.type) && !get('SELECT 1 FROM shifts WHERE user_id=? AND date=? AND location_id=? AND cancelled=0', req.user.id, date, locId)) {
+    const other = all('SELECT DISTINCT location_id FROM shifts WHERE user_id=? AND date=? AND cancelled=0 AND location_id<>?', req.user.id, date, locId);
+    if (other.length === 1) locId = other[0].location_id;
+  }
   needOpen(req, locId, date);
   const r = run('INSERT INTO requests(type,location_id,user_id,date,shift_id,data,comment) VALUES(?,?,?,?,?,?,?)', b.type, locId, req.user.id, date, shiftId, JSON.stringify(data), b.comment || null);
   const rq = get('SELECT * FROM requests WHERE id=?', Number(r.lastInsertRowid));
