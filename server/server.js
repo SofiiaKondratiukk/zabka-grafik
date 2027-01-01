@@ -305,7 +305,14 @@ app.put('/api/schedule/:loc', wrap(req => {
         else run('UPDATE shifts SET user_id=?, start=?, end=?, cancelled=0, plan_user_id=?, plan_start=?, plan_end=? WHERE id=?', inc.user_id, inc.start, inc.end, inc.user_id, inc.start, inc.end, ex.id);
       } else if (inc.user_id) run('INSERT INTO shifts(location_id,date,slot,user_id,start,end,plan_user_id,plan_start,plan_end) VALUES(?,?,?,?,?,?,?,?,?)', locId, inc.date, inc.slot, inc.user_id, inc.start, inc.end, inc.user_id, inc.start, inc.end);
       if (inc.user_id) affected.add(inc.user_id);
-      if (inc.slot === 'dl') run('UPDATE deliveries SET user_id=? WHERE location_id=? AND date=? AND pallets IS NULL', inc.user_id, locId, inc.date);
+      // доставку передали іншій людині — палети (і їхня оплата) переходять разом із нею, навіть якщо вже внесені
+      if (inc.slot === 'dl' && inc.user_id) {
+        const dv = get('SELECT * FROM deliveries WHERE location_id=? AND date=?', locId, inc.date);
+        if (dv && dv.user_id !== inc.user_id) {
+          run('UPDATE deliveries SET user_id=? WHERE id=?', inc.user_id, dv.id);
+          if (dv.pallets != null) { L.audit(req.user, locId, 'delivery_reassign', { date: inc.date, pallets: dv.pallets, from: L.userName(dv.user_id), to: L.userName(inc.user_id) }); if (dv.user_id) affected.add(dv.user_id); }
+        }
+      } else if (inc.slot === 'dl') run('UPDATE deliveries SET user_id=NULL WHERE location_id=? AND date=? AND pallets IS NULL', locId, inc.date);
     }
     if (changed.length) L.audit(req.user, locId, 'schedule_save', { week, changes: changed.map(c => ({ date: c.inc.date, slot: c.inc.slot, from: c.ex ? `${L.userName(c.ex.user_id)} ${L.hm(c.ex.start)}-${L.hm(c.ex.end)}` : '', to: c.inc.user_id ? `${L.userName(c.inc.user_id)} ${L.hm(c.inc.start)}-${L.hm(c.inc.end)}` : '' })) });
     if (req.body.publish && !wasPublished) {

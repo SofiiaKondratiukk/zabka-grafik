@@ -29,7 +29,26 @@ function fixReq122() {
   return `перенесено на локацію ${to}`;
 }
 
+// Грудень 2026: доставки, де людину в графіку замінили вже після внесення палет — палети за людиною з графіка (лише відкриті місяці)
+function fixDlSync() {
+  const rows = all(`SELECT d.id, d.location_id, d.date, d.user_id, d.pallets, s.user_id AS sched FROM deliveries d
+    JOIN shifts s ON s.location_id=d.location_id AND s.date=d.date AND s.slot='dl'
+    WHERE d.pallets IS NOT NULL AND s.user_id IS NOT NULL AND d.user_id IS NOT s.user_id AND d.date >= '2026-12-01'`);
+  let n = 0;
+  for (const r of rows) {
+    if (L.isClosed(r.location_id, r.date)) continue;
+    run('UPDATE deliveries SET user_id=? WHERE id=?', r.sched, r.id);
+    L.audit(null, r.location_id, 'delivery_reassign', { date: r.date, pallets: r.pallets, from: L.userName(r.user_id), to: L.userName(r.sched) });
+    n++;
+  }
+  return `доставок виправлено: ${n}`;
+}
+
 function run_(h) {
+  if (!setting('fix_dlsync_v1')) {
+    setting('fix_dlsync_v1', 1);
+    try { console.log('fix dlsync: ' + fixDlSync()); } catch (e) { console.error('fix dlsync failed', e.message); }
+  }
   if (!setting('fix_req122_v1')) {
     setting('fix_req122_v1', 1);
     try { console.log('fix req122: ' + fixReq122()); } catch (e) { console.error('fix req122 failed', e.message); }
