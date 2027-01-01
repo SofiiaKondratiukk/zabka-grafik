@@ -473,3 +473,5 @@ td.ct-edit.ct-pressing{background:#e8f3ec;transition:background 1s}
 table.doc-tbl{width:100%;border-collapse:collapse}table.doc-tbl th,table.doc-tbl td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 table.doc-tbl tr[data-u]{cursor:pointer}table.doc-tbl tr[data-u]:hover{background:#f7f9f7}
 .doc-c-ok{color:#1f7a3e}.doc-c-none{color:var(--mute)}.doc-c-soon{background:#fff8e6}.doc-c-bad{background:#fdecec;color:#b42318}
+
+.ct-rate{display:block;color:#1f7a3e;font-weight:600}

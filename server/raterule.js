@@ -40,6 +40,18 @@ function mark(recs, locIds) {
       if (info.active) rec.special = { rate: Number(r.rate), min, pallets: !!r.pallets, slot: r.slot };
     }
   }
+  // особлива ставка на конкретний день і зміну (задається в графіку) — має перевагу над правилом для тієї ж зміни
+  if (!recs.length) return;
+  const ds = recs.map(r => r.date).sort();
+  for (const d of require('./dayrate').range(locIds, ds[0], ds[ds.length - 1])) {
+    for (const rec of recs) {
+      if (rec.location_id !== d.location_id || rec.date !== d.date) continue;
+      const min = rec.shifts.filter(s => s.slot === d.slot || s.slot === d.slot + 'x').reduce((a, s) => a + s.end - s.start, 0);
+      if (!min) continue;
+      (rec.dayRates = rec.dayRates || []).push({ slot: d.slot, rate: Number(d.rate), min });
+      if (rec.special && rec.special.slot === d.slot) delete rec.special;
+    }
+  }
 }
 
 /** Для звіту «Доставки»: чи оплачуються палети цієї доставки окремо. */

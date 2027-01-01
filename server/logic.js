@@ -167,7 +167,8 @@ function computeRecords(locIds, from, to, userId) {
 
 function money(rec, user) {
   const sp = rec.special; // особлива ставка за години цієї зміни (напр. Dietla 1-ша зміна пн/ср/пт)
-  const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0);
+  const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0)
+    + (rec.dayRates || []).reduce((a, d) => a + d.min / 60 * Math.max(0, d.rate - user.rate), 0); // особлива ставка на день (з графіка)
   const palletSum = (rec.deliveries && !(sp && !sp.pallets) ? 40 * rec.deliveries + 80 * rec.pallets : 0) + (rec.trPal || 0); // == sum(120+(p-1)*80); + навчання на палетах (50%)
   return { hoursSum, palletSum, total: hoursSum + palletSum };
 }

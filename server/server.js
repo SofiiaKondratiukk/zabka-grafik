@@ -245,7 +245,7 @@ function weekView(locId, week, user) {
     for (const uid of Object.keys(vac)) for (const d of vac[uid]) (availMap[uid] = availMap[uid] || {})[d] = { user_id: Number(uid), date: d, kind: 'vac' };
   }
   const adjMap = admin ? require('./extra').weekMap(locId, week, end) : undefined; // +20 / −20 у графіку — лише адміністраторам
-  return { week, status: w.status, published_at: w.published_at, location: loc, days, warnings: warn, is_admin: admin, avail: availMap, elsewhere, adj: adjMap };
+  return { week, status: w.status, published_at: w.published_at, location: loc, days, warnings: warn, is_admin: admin, avail: availMap, elsewhere, adj: adjMap, rates: require('./dayrate').forWeek(locId, week) };
 }
 app.get('/api/schedule/:loc', wrap(req => {
   const locId = Number(req.params.loc); needMember(req, locId);
@@ -751,6 +751,7 @@ require('./userdel').register(app, { wrap, bad, forbid, hash, loginKey });
 require('./raterule').register(app, { wrap, bad, forbid }); // особлива ставка за доставку під час зміни
 require('./training').register(app, { wrap, bad, forbid, notify, tFor }); // навчання в графіку // повне видалення працівника (дані лишаються)
 require('./budget').register(app, { wrap, bad, forbid }); // бюджет: дохід адміністраторів, видатки, надходження
+require('./dayrate').register(app, { wrap, bad, forbid }); // особлива ставка на вибраний день і зміну
 require('./docs').register(app, { wrap, bad, forbid }); // документи працівника для аудиту (бачать лише він і адміністратори)
 require('./dphotos').register(app, { wrap, bad, forbid }); // фото палет (бачать лише автор і адміністратори) // розділення зміни (заміна з певної години) // історія й анулювання додаткового часу // пшецена і прострочка: списки товарів з файлів, завдання для нових
 // премії, штрафи, мінуси, аванси — див. server/money.js

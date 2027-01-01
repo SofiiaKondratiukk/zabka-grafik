@@ -33,6 +33,7 @@ function aggregate(recs) {
     const a = by.get(r.user_id);
     a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
     if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate });
+    for (const d of r.dayRates || []) a.sp.push({ min: d.min, rate: d.rate }); // особлива ставка на день
     if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
     a.tr_pal += r.trPal || 0; // навчання на палетах — 50% суми
     a.locs.add(r.location_id);
@@ -146,6 +147,7 @@ const reportsDef = {
       });
       (r.trainings || []).forEach(s => sh.push(`🎓 ${t('kind_training')} ${s.slot === 'dl' ? t('tr_pal_lbl') : L.hm(s.start) + '–' + L.hm(s.end)} (${t('src_schedule')})`));
       if (r.special) sh.push(`💰 ${t('c_dl_bonus')}: ${t('slot_' + r.special.slot)} ${r.special.rate} zł/${t('h')}`);
+      (r.dayRates || []).forEach(d => sh.push(`💰 ${t('c_dl_bonus')}: ${t('slot_' + d.slot)} ${d.rate} zł/${t('h')}`));
       const m = L.money(r, u);
       return { date: r.date, dow: t('dow_' + L.dow(r.date)), location: locName(r.location_id), shifts: sh.join('; '), sched: r.sched, extra: r.extra, training: r.training,
         pallets: r.pallets || '', source: [...src, r.delivery ? `${t('c_pallets')}: ${r.delivery.pallets} (${t('confirmed_by')} ${L.userName(r.delivery.confirmed_by)})` : ''].filter(Boolean).join('; '), sum: r2(m.total), _cls: L.dow(r.date) === 6 ? 'sun' : '' };

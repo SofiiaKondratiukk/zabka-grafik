@@ -1808,7 +1808,8 @@ async function pageScheduleMobile(el, mode) {
         const mine = c.user_id === S.me.user.id;
         const phs = sl === 'dl' && day.delivery && day.delivery.photos ? day.delivery.photos : [];
         const pl = sl === 'dl' && day.delivery && day.delivery.pallets != null ? `<small>${pal(day.delivery.pallets)} ${t('pallets_short')}</small>${phs.length ? `<button type="button" class="ph-l" data-phd="${d.loc.id}|${day.date}" title="${t('pal_photos')}">📷 ${phs.length}</button>` : (admin ? `<small class="red">${t('pal_no_photo')}</small>` : '')}` : '';
-        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} ${trTime(x)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}</td>`;
+        const drate = sl !== 'dl' && d.v.rates && d.v.rates[day.date] ? d.v.rates[day.date][sl] : null;
+        h += `<td class="ctc ${dup[k] ? 'ct-dup' : ''} ${empty ? 'ct-empty' : ''} ${mine ? 'ct-mine' : ''} ${admin && !day.closed ? 'ct-edit' : ''}" data-k="${k}">${empty ? '<b class="red">! </b>' : ''}${c.user_id ? `<span class="${c.cancelled ? 'cancel' : ''}">${esc(names[c.user_id] || '?')}</span>` : (admin && !day.closed ? '<span class="ct-plus">+</span>' : '<span class="mute">—</span>')}${tl ? `<small>${esc(tl)}</small>` : ''}${drate ? `<small class="ct-rate">💰 ${String(drate).replace('.', ',')} zł</small>` : ''}${sl !== 'dl' && day.cells[sl + 'x'] ? `<small class="split-m ${day.cells[sl + 'x'].user_id === S.me.user.id ? 'me-x' : ''}">→ ${esc(day.cells[sl + 'x'].name)} ${t('from_time', { t: hm(day.cells[sl + 'x'].start) })}</small>` : ''}${pl}${(day.training || []).filter(x => x.slot === sl).map(x => `<small class="tr-m ${x.user_id === S.me.user.id ? 'me-x' : ''}">${t('tr_short')}: ${esc(x.name)} ${trTime(x)}</small>`).join('')}${admin && c.user_id ? adjBadge(d.v.adj, day.date, c.user_id) : ''}</td>`;
       });
       h += '</tr>';
     });
@@ -1866,7 +1867,8 @@ async function pageScheduleMobile(el, mode) {
       ${c.id && st[k].user_id && !c.cancelled && sl !== 'dl' && !day.cells[sl + 'x'] ? `<button class="sm" id="pksplit">${t('split')}</button>` : ''}
       ${day.cells[sl + 'x'] ? `<button class="sm danger" id="pkunsplit">${t('unsplit')}: ${esc(day.cells[sl + 'x'].name)}</button>` : ''}
       ${d.v.status === 'published' && sl === 'dl' && date <= today() && (c.user_id || day.delivery) ? `<button class="sm" id="pkpal">${t('ct_pallets_btn')}</button>${day.delivery && day.delivery.photos && day.delivery.photos.length ? `<button class="sm" id="pkph">📷 ${t('ct_photo')} ${day.delivery.photos.length}</button>` : ''}` : ''}
-      ${!day.closed ? `<button class="sm" id="pktr">+ ${t('tr_add_btn')}</button>` : ''}</div>
+      ${!day.closed ? `<button class="sm" id="pktr">+ ${t('tr_add_btn')}</button>` : ''}
+      ${!day.closed && sl !== 'dl' ? `<button class="sm" id="pkrate">💰 ${t('dr_btn')}${d.v.rates && d.v.rates[date] && d.v.rates[date][sl] ? ': ' + String(d.v.rates[date][sl]).replace('.', ',') + ' zł' : ''}</button>` : ''}</div>
       ${trLines(day, sl, !day.closed)}`);
     const apply = (uid, fit) => {
       let s = sl === 'dl' ? null : (parseHM($('#pks', body).value) ?? ds), en = sl === 'dl' ? null : (parseHM($('#pke', body).value) ?? de);
@@ -1908,6 +1910,16 @@ async function pageScheduleMobile(el, mode) {
     if ($('#pkpal', body)) $('#pkpal', body).onclick = () => palletModal(date, d.v, () => pageScheduleMobile(el, mode), d.workers, d.loc.id);
     if ($('#pkph', body)) $('#pkph', body).onclick = () => palPhotosModal(day.delivery.photos);
     if ($('#pktr', body)) $('#pktr', body).onclick = () => trainingModal(d.loc.id, date, sl, d.workers, () => refreshTraining(d));
+    // особлива ставка на цю зміну цього дня (напр. 31.12 вечір — 35 zł/год); порожньо — прибрати
+    if ($('#pkrate', body)) $('#pkrate', body).onclick = async () => {
+      const cur = d.v.rates && d.v.rates[date] ? d.v.rates[date][sl] : null;
+      const v = prompt(t('dr_prompt', { day: `${t('dow_' + dow(date))} ${ddmm(date)}`, slot: slotName(sl), loc: d.loc.name }), cur != null ? String(cur).replace('.', ',') : '');
+      if (v === null) return;
+      try { const r = await api('PUT', '/api/day-rates', { location_id: d.loc.id, date, slot: sl, rate: v });
+        d.v.rates = d.v.rates || {}; d.v.rates[date] = d.v.rates[date] || {}; if (r.rate == null) delete d.v.rates[date][sl]; else d.v.rates[date][sl] = r.rate;
+        toast(r.rate == null ? t('dr_removed') : t('dr_saved', { rate: String(r.rate).replace('.', ',') })); closeModal(); render(); }
+      catch (e) { toast(e.message); }
+    };
     $$('[data-trdel]', body).forEach(b => b.onclick = () => trainingDelete(Number(b.dataset.trdel), () => { closeModal(); refreshTraining(d); }));
   };
   // після додавання/видалення навчання — оновити лише навчання (незбережені зміни графіка лишаються)
