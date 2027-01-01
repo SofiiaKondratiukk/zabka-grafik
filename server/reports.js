@@ -29,21 +29,24 @@ const MONEY_COLS = t => [
 function aggregate(recs) {
   const by = new Map();
   for (const r of recs) {
-    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [], tr_pal: 0 });
+    if (!by.has(r.user_id)) by.set(r.user_id, { user_id: r.user_id, shifts: 0, sched: 0, extra: 0, training: 0, pallets: 0, deliveries: 0, days: new Set(), locs: new Set(), sp: [], tr_pal: 0, hsum: 0, last: '' });
     const a = by.get(r.user_id);
+    { const rt = L.rateOn(userRow(r.user_id), r.date); a.hsum += (r.sched + r.extra) / 60 * rt.rate + r.training / 60 * rt.training_rate; // ставка того дня
+      if (r.date >= a.last) { a.last = r.date; a.rt = rt; } }
     a.shifts += r.shifts.length; a.sched += r.sched; a.extra += r.extra; a.training += r.training;
-    if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate });
-    for (const d of r.dayRates || []) a.sp.push({ min: d.min, rate: d.rate }); // особлива ставка на день
+    if (r.special) a.sp.push({ min: r.special.min, rate: r.special.rate, date: r.date });
+    for (const d of r.dayRates || []) a.sp.push({ min: d.min, rate: d.rate, date: r.date }); // особлива ставка на день
     if (!(r.special && !r.special.pallets)) { a.pallets += r.pallets; a.deliveries += r.deliveries; } // у дні з особливою ставкою палети окремо не платяться
     a.tr_pal += r.trPal || 0; // навчання на палетах — 50% суми
     a.locs.add(r.location_id);
   }
   return [...by.values()].map(a => {
     const u = userRow(a.user_id);
-    const sumHours = (a.sched + a.extra) / 60 * u.rate + a.training / 60 * u.training_rate;
+    const sumHours = a.hsum;
     const sumPallets = (a.deliveries ? 40 * a.deliveries + 80 * a.pallets : 0) + a.tr_pal;
-    const dlBonus = r2(a.sp.reduce((s, x) => s + x.min / 60 * Math.max(0, x.rate - u.rate), 0)); // доплата до особливої ставки
-    return { ...a, name: u.name, rate: u.rate, trate: u.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, dl_bonus: dlBonus, sp_days: a.sp.length, pay: r2(sumHours + sumPallets + dlBonus) };
+    const dlBonus = r2(a.sp.reduce((s, x) => s + x.min / 60 * Math.max(0, x.rate - L.rateOn(u, x.date).rate), 0)); // доплата до особливої ставки
+    const rt = a.rt || { rate: u.rate, training_rate: u.training_rate };
+    return { ...a, name: u.name, rate: rt.rate, trate: rt.training_rate, total: a.sched + a.extra + a.training, sum_hours: r2(sumHours), sum_pallets: sumPallets, dl_bonus: dlBonus, sp_days: a.sp.length, pay: r2(sumHours + sumPallets + dlBonus) };
   }).sort((x, y) => x.name.localeCompare(y.name));
 }
 
@@ -152,7 +155,7 @@ const reportsDef = {
       return { date: r.date, dow: t('dow_' + L.dow(r.date)), location: locName(r.location_id), shifts: sh.join('; '), sched: r.sched, extra: r.extra, training: r.training,
         pallets: r.pallets || '', source: [...src, r.delivery ? `${t('c_pallets')}: ${r.delivery.pallets} (${t('confirmed_by')} ${L.userName(r.delivery.confirmed_by)})` : ''].filter(Boolean).join('; '), sum: r2(m.total), _cls: L.dow(r.date) === 6 ? 'sun' : '' };
     }).filter(r => r.sched || r.extra || r.training || r.pallets || r.sum);
-    const out = { title: `${t('r_detail')}: ${u.name}`, sections: [{ title: `${t('c_rate')}: ${u.rate} zł/${t('h')}, ${t('c_trate')}: ${u.training_rate} zł/${t('h')}`, totals: true, rows, columns: [
+    const out = { title: `${t('r_detail')}: ${u.name}`, sections: [{ title: `${t('c_rate')}: ${L.rateOn(u, p.to).rate} zł/${t('h')}, ${t('c_trate')}: ${L.rateOn(u, p.to).training_rate} zł/${t('h')}`, totals: true, rows, columns: [
       { k: 'date', l: t('c_date'), t: 'text' }, { k: 'dow', l: '', t: 'text' }, { k: 'location', l: t('c_location'), t: 'text' },
       { k: 'shifts', l: t('c_shift_time'), t: 'text', wrap: true }, { k: 'sched', l: t('c_sched'), t: 'hm', sum: true }, { k: 'extra', l: t('c_extra'), t: 'hm', sum: true },
       { k: 'training', l: t('c_training'), t: 'hm', sum: true }, { k: 'pallets', l: t('c_pallets'), t: 'pallets', sum: true }, { k: 'source', l: t('c_source'), t: 'text', wrap: true }, { k: 'sum', l: t('c_sum'), t: 'money', sum: true }] }] };
@@ -271,7 +274,7 @@ const reportsDef = {
     const byUser = {};
     const rows = adj.map(a => {
       const u = userRow(a.user_id);
-      const sum = r2(a.minutes / 60 * (a.kind === 'training' ? u.training_rate : u.rate));
+      const rt = L.rateOn(u, a.date); const sum = r2(a.minutes / 60 * (a.kind === 'training' ? rt.training_rate : rt.rate));
       const k = a.user_id; byUser[k] = byUser[k] || { name: u.name, extra: 0, training: 0, sum: 0 };
       byUser[k][a.kind === 'training' ? 'training' : 'extra'] += a.minutes; byUser[k].sum = r2(byUser[k].sum + sum);
       return { id: a.id, date: a.date, location: locName(a.location_id), name: u.name, kind: t('kind_' + a.kind), minutes: a.minutes, comment: a.comment || '', source: a.request_id ? t('src_request') + ' #' + a.request_id : t('src_admin') + ' ' + L.userName(a.created_by), approved: L.userName(a.approved_by), sum };

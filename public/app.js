@@ -621,13 +621,13 @@ async function pageWorkers(el) {
     });
   }).catch(() => {});
   const edit = u => {
-    const isNew = !u; u = u || { active: 1, locations: [S.loc], rate: 31.4, training_rate: 20 };
+    const isNew = !u; u = u || { active: 1, locations: [S.loc], rate: 32.3, training_rate: 20 };
     const b = modal(`<h2>${isNew ? t('add_worker') : esc(u.name)}</h2>
       <label class="f"><span>${t('name')}</span><input id="un" value="${esc(u.name || '')}"></label>
       <label class="f"><span>${t('login')}</span><input id="ul" autocapitalize="none" autocomplete="off" value="${esc(u.login || '')}">${isNew ? '' : `<span class="small mute">${t('login_change_help')}</span>`}</label>
       <label class="f"><span>${isNew ? t('password') : t('new_password_opt')}</span><input id="up" type="text" autocomplete="new-password"></label>
       <div class="f"><span class="mute small">${t('c_locations')}</span><br>${adminLocs.map(l => `<label style="margin-right:12px"><input type="checkbox" class="ulc" value="${l.id}" ${u.locations.includes(l.id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('')}</div>
-      ${rates ? `<div class="row"><label class="f grow"><span>${t('c_rate')} (zł/${t('h')})</span><input id="ur" type="number" step="0.1" value="${u.rate ?? ''}"></label><label class="f grow"><span>${t('c_trate')} (zł/${t('h')})</span><input id="utr" type="number" step="0.1" value="${u.training_rate ?? ''}"></label></div>` : ''}
+      ${rates ? `<div class="row"><label class="f grow"><span>${t('c_rate')} (zł/${t('h')})</span><input id="ur" type="number" step="0.1" value="${u.rate ?? ''}"></label><label class="f grow"><span>${t('c_trate')} (zł/${t('h')})</span><input id="utr" type="number" step="0.1" value="${u.training_rate ?? ''}"></label></div>${!isNew ? `<label class="f"><span>${t('rate_from')}</span><input id="urf" type="date"><span class="small mute">${t('rate_from_help')}</span></label>` : ''}` : ''}
       ${isOwner() && u.id !== S.me.user.id ? `<label class="f"><input type="checkbox" id="urole" ${['admin', 'owner'].includes(u.role) ? 'checked' : ''}> ${t('is_admin_role')} <span class="small mute">(${t('is_admin_help')})</span></label>` : ''}
       <div id="uerr"></div><div class="row end">${!isNew && u.id !== S.me.user.id ? `<button class="danger" id="udel" style="margin-right:auto">🗑 ${t('ud_delete')}</button>` : ''}<button onclick="closeModal()">${t('cancel')}</button><button class="pri" id="uok">${t('save')}</button></div>`);
     if ($('#udel', b)) $('#udel', b).onclick = async () => {
@@ -640,7 +640,7 @@ async function pageWorkers(el) {
     };
     $('#uok', b).onclick = async () => {
       const body = { name: $('#un', b).value, password: $('#up', b).value || undefined, locations: $$('.ulc', b).filter(x => x.checked).map(x => Number(x.value)) };
-      if (rates) { body.rate = Number($('#ur', b).value); body.training_rate = Number($('#utr', b).value); }
+      if (rates) { body.rate = Number($('#ur', b).value); body.training_rate = Number($('#utr', b).value); if ($('#urf', b) && $('#urf', b).value) body.rate_from = $('#urf', b).value; }
       if ($('#urole', b)) body.role = $('#urole', b).checked ? 'admin' : 'user';
       if ($('#ua', b)) body.active = $('#ua', b).checked;
       body.login = $('#ul', b).value;

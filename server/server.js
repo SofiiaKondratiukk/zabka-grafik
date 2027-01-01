@@ -202,8 +202,17 @@ app.put('/api/users/:id', wrap(req => {
   }
   if (b.active != null && !!b.active !== !!u.active) { run('UPDATE users SET active=? WHERE id=?', b.active ? 1 : 0, uid); changes.active = [u.active, b.active ? 1 : 0]; if (!b.active) run('DELETE FROM sessions WHERE user_id=?', uid); }
   if (L.canRates(req.user)) {
-    if (b.rate != null && Number(b.rate) !== u.rate) { run('UPDATE users SET rate=? WHERE id=?', Number(b.rate), uid); changes.rate = [u.rate, Number(b.rate)]; }
-    if (b.training_rate != null && Number(b.training_rate) !== u.training_rate) { run('UPDATE users SET training_rate=? WHERE id=?', Number(b.training_rate), uid); changes.training_rate = [u.training_rate, Number(b.training_rate)]; }
+    // «Діє з» (необов'язково): до цієї дати лишається попередня ставка, з неї — нова. Без дати — як і раніше, для всіх днів.
+    const from = /^\d{4}-\d{2}-\d{2}$/.test(String(b.rate_from || '')) ? String(b.rate_from) : null;
+    const rateChg = b.rate != null && Number(b.rate) !== u.rate, trChg = b.training_rate != null && Number(b.training_rate) !== u.training_rate;
+    if (from && (rateChg || trChg)) {
+      const until = L.addDays(from, -1);
+      if (!get('SELECT 1 FROM user_rate_hist WHERE user_id=? AND until>=?', uid, until))
+        run('INSERT OR REPLACE INTO user_rate_hist(user_id, until, rate, training_rate) VALUES(?,?,?,?)', uid, until, u.rate, u.training_rate);
+      changes.rate_from = from;
+    }
+    if (rateChg) { run('UPDATE users SET rate=? WHERE id=?', Number(b.rate), uid); changes.rate = [u.rate, Number(b.rate)]; }
+    if (trChg) { run('UPDATE users SET training_rate=? WHERE id=?', Number(b.training_rate), uid); changes.training_rate = [u.training_rate, Number(b.training_rate)]; }
   }
   if (owner && (b.role === 'admin' || b.role === 'user') && b.role !== (L.isAdminUser(u) ? 'admin' : 'user')) {
     if (b.role === 'user' && get("SELECT count(*) c FROM users WHERE role IN ('admin','owner') AND active=1 AND id<>?", uid).c === 0) bad(req.t('err_last_admin'));
@@ -477,7 +486,8 @@ app.get('/api/my/hours', wrap(req => {
   const tot = rows.reduce((a, r) => ({ sched: a.sched + r.sched, extra: a.extra + r.extra, training: a.training + r.training, pallets: a.pallets + r.pallets, sum: a.sum + r.sum }), { sched: 0, extra: 0, training: 0, pallets: 0, sum: 0 });
   // хто з адміністраторів відповідає за локацію (щоб працівник бачив, скільки кому виплачувати)
   const locAdmins = all('SELECT name, admin_id FROM locations').map(l => ({ location: l.name, admin: L.userName(l.admin_id) || '' }));
-  return { month, rows, totals: tot, rate: u.rate, training_rate: u.training_rate, locAdmins };
+  const rt = L.rateOn(u, to);
+  return { month, rows, totals: tot, rate: rt.rate, training_rate: rt.training_rate, locAdmins };
 }));
 
 // ---------- requests ----------

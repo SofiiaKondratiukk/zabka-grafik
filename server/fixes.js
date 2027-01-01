@@ -44,7 +44,24 @@ function fixDlSync() {
   return `доставок виправлено: ${n}`;
 }
 
+// Мінімальна погодинна ставка з 01.01.2027: 31,40 → 32,30 zł брутто. До 31.12.2026 лишається 31,40.
+function fixMinRate2027() {
+  let n = 0;
+  for (const u of all('SELECT * FROM users WHERE abs(rate - 31.4) < 0.001')) {
+    run('INSERT OR REPLACE INTO user_rate_hist(user_id, until, rate, training_rate) VALUES(?,?,?,?)', u.id, '2026-12-31', u.rate, u.training_rate);
+    run('UPDATE users SET rate=32.3 WHERE id=?', u.id);
+    n++;
+  }
+  if (Math.abs(Number(setting('base_rate') || 31.4) - 31.4) < 0.001) setting('base_rate', 32.3);
+  L.audit(null, null, 'rate_change_2027', { from: 31.4, to: 32.3, since: '2027-01-01', workers: n });
+  return `ставку змінено: ${n}`;
+}
+
 function run_(h) {
+  if (!setting('fix_minrate_2027_v1')) {
+    setting('fix_minrate_2027_v1', 1);
+    try { require('./logic'); console.log('fix min rate 2027: ' + fixMinRate2027()); } catch (e) { console.error('fix min rate 2027 failed', e.message); }
+  }
   if (!setting('fix_dlsync_v1')) {
     setting('fix_dlsync_v1', 1);
     try { console.log('fix dlsync: ' + fixDlSync()); } catch (e) { console.error('fix dlsync failed', e.message); }

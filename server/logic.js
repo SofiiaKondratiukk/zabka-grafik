@@ -1,5 +1,5 @@
 'use strict';
-const { all, get, run } = require('./db');
+const { db, all, get, run } = require('./db');
 
 // ---------- time helpers ----------
 const TZ = 'Europe/Warsaw';
@@ -165,7 +165,15 @@ function computeRecords(locIds, from, to, userId) {
   return list.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/* Історія ставок: user_rate_hist(user_id, until, rate, training_rate) — ставка, що діяла ДО дати until включно.
+   Нема запису на дату — діє поточна ставка працівника. */
+db.exec('CREATE TABLE IF NOT EXISTS user_rate_hist (user_id INTEGER NOT NULL, until TEXT NOT NULL, rate REAL NOT NULL, training_rate REAL, PRIMARY KEY (user_id, until))');
+function rateOn(user, date) {
+  const h = get('SELECT rate, training_rate FROM user_rate_hist WHERE user_id=? AND until>=? ORDER BY until LIMIT 1', user.id, date);
+  return h ? { rate: h.rate, training_rate: h.training_rate != null ? h.training_rate : user.training_rate } : { rate: user.rate, training_rate: user.training_rate };
+}
 function money(rec, user) {
+  user = { ...user, ...rateOn(user, rec.date) }; // ставка, що діяла того дня
   const sp = rec.special; // особлива ставка за години цієї зміни (напр. Dietla 1-ша зміна пн/ср/пт)
   const hoursSum = (rec.sched + rec.extra) / 60 * user.rate + rec.training / 60 * user.training_rate + (sp ? sp.min / 60 * Math.max(0, sp.rate - user.rate) : 0)
     + (rec.dayRates || []).reduce((a, d) => a + d.min / 60 * Math.max(0, d.rate - user.rate), 0); // особлива ставка на день (з графіка)
@@ -210,5 +218,5 @@ function audit(user, locId, action, details) {
   run('INSERT INTO audit(user_id, location_id, action, details) VALUES(?,?,?,?)', user ? user.id : null, locId || null, action, typeof details === 'string' ? details : JSON.stringify(details));
 }
 
-module.exports = { isAdminUser, warsawNow, addDays, dow, weekStart, monthOf, monthRange, prevMonth, hm, parseHM, dates, defaults, palletPay, trainingOnDay, TRAINING_PALLET_SHARE, DELIVERY_DOW, isDeliveryDay, TIMED,
+module.exports = { rateOn, isAdminUser, warsawNow, addDays, dow, weekStart, monthOf, monthRange, prevMonth, hm, parseHM, dates, defaults, palletPay, trainingOnDay, TRAINING_PALLET_SHARE, DELIVERY_DOW, isDeliveryDay, TIMED,
   userName, locationsFor, isAdmin, adminLocIds, canRates, isClosed, isPublished, validate, computeRecords, money, warnings, audit, shiftCredited };
