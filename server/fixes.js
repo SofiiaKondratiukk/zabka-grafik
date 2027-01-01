@@ -57,7 +57,20 @@ function fixMinRate2027() {
   return `ставку змінено: ${n}`;
 }
 
+// З 01.01.2027 особлива ставка 35 → 36 zł/год (Dietla: 1-ша зміна з доставою). Грудень і раніше — 35.
+function fixRule36() {
+  const R = require('./raterule'); let n = 0;
+  R.changeFrom('2027-01-01', r => (Math.abs(r.rate - 35) < 0.001 ? (n++, { ...r, rate: 36 }) : r));
+  L.audit(null, null, 'rate_rule', { rate: 36, since: '2027-01-01', rules: n });
+  return `правил змінено: ${n}`;
+}
+
 function run_(h) {
+  if (!setting('fix_rule36_2027_v1')) {
+    require('./raterule').mark([], []); // сід правила, якщо ще нема
+    setting('fix_rule36_2027_v1', 1);
+    try { console.log('fix rule 36: ' + fixRule36()); } catch (e) { console.error('fix rule 36 failed', e.message); }
+  }
   if (!setting('fix_minrate_2027_v1')) {
     setting('fix_minrate_2027_v1', 1);
     try { require('./logic'); console.log('fix min rate 2027: ' + fixMinRate2027()); } catch (e) { console.error('fix min rate 2027 failed', e.message); }

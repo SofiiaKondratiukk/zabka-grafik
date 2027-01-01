@@ -7,6 +7,18 @@ const { all, get, setting } = require('./db');
 
 function norm(r) { return { ...r, slot: ['s1', 's2', 'rs'].includes(r.slot) ? r.slot : 's1' }; }
 function rules() { try { return JSON.parse(setting('rate_rules') || '[]').map(norm); } catch (e) { return []; } }
+/* Історія правил: rate_rules_hist = [{until:'YYYY-MM-DD', rules:[...]}] — набір правил, що діяв ДО дати until включно. */
+function hist() { try { return JSON.parse(setting('rate_rules_hist') || '[]'); } catch (e) { return []; } }
+function rulesOn(date) {
+  const h = hist().filter(x => x.until >= date).sort((a, b) => a.until.localeCompare(b.until))[0];
+  return h ? h.rules.map(norm) : rules();
+}
+/** Змінити ставку правил з дати: попередній набір лишається для днів до неї. */
+function changeFrom(from, fn) {
+  const L = require('./logic'); const until = L.addDays(from, -1);
+  const h = hist(); if (!h.some(x => x.until >= until)) { h.push({ until, rules: rules() }); setting('rate_rules_hist', JSON.stringify(h)); }
+  setting('rate_rules', JSON.stringify(rules().map(fn)));
+}
 function seed() {
   if (setting('rate_rules_seed_v1')) return;
   const loc = get("SELECT id FROM locations WHERE name LIKE 'Dietla%' ORDER BY id LIMIT 1");
@@ -29,9 +41,10 @@ function mark(recs, locIds) {
   seed();
   const L = require('./logic');
   const cache = {};
-  for (const r of rules()) {
-    if (!locIds.includes(r.location_id) || !(r.rate > 0)) continue;
-    for (const rec of recs) {
+  const byDate = {};
+  for (const rec of recs) {
+    for (const r of (byDate[rec.date] = byDate[rec.date] || rulesOn(rec.date))) {
+      if (!locIds.includes(r.location_id) || !(r.rate > 0)) continue;
       if (rec.location_id !== r.location_id || !(r.dows || []).includes(L.dow(rec.date))) continue;
       const min = rec.shifts.filter(s => s.slot === r.slot || s.slot === r.slot + 'x').reduce((a, s) => a + s.end - s.start, 0);
       if (!min) continue;
@@ -57,7 +70,7 @@ function mark(recs, locIds) {
 /** Для звіту «Доставки»: чи оплачуються палети цієї доставки окремо. */
 function palletsPaid(locId, date, userId) {
   const L = require('./logic');
-  for (const r of rules()) {
+  for (const r of rulesOn(date)) {
     if (r.location_id !== locId || r.pallets || !(r.dows || []).includes(L.dow(date))) continue;
     const info = dayInfo(locId, date, r.slot);
     if (info.active && info.on.includes(userId)) return false;
@@ -78,4 +91,4 @@ function register(app, { wrap, bad, forbid }) {
     return { ok: true };
   }));
 }
-module.exports = { rules, mark, palletsPaid, register };
+module.exports = { rules, rulesOn, changeFrom, mark, palletsPaid, register };
